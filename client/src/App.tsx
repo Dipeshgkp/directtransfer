@@ -83,7 +83,7 @@ export const App: React.FC = () => {
             }`}
           >
             <Smartphone className="w-4 h-4" />
-            Send Files (Mobile)
+            Sender 
           </button>
 
           <button
@@ -95,7 +95,7 @@ export const App: React.FC = () => {
             }`}
           >
             <Monitor className="w-4 h-4" />
-            Receive Files (Desktop)
+            Receiver
           </button>
         </div>
 

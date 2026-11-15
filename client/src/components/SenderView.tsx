@@ -48,18 +48,74 @@ export const SenderView: React.FC = () => {
 
   const [progress, setProgress] = useState<TransferProgress | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isWindowDragging, setIsWindowDragging] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const socketRef = useRef<Socket | null>(null);
   const engineRef = useRef<TransferEngine | null>(null);
+  const wakeLockRef = useRef<any>(null);
 
-  // Clean up on unmount
+  const acquireWakeLock = async () => {
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
+      }
+    } catch {}
+  };
+
+  const releaseWakeLock = () => {
+    if (wakeLockRef.current) {
+      try {
+        wakeLockRef.current.release();
+      } catch {}
+      wakeLockRef.current = null;
+    }
+  };
+
+  // Clean up and global event listeners
   useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      if (status !== 'idle') return;
+      if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
+        handleFileSelection(e.clipboardData.files);
+      }
+    };
+
+    const handleWindowDragOver = (e: DragEvent) => {
+      e.preventDefault();
+      if (status === 'idle') setIsWindowDragging(true);
+    };
+
+    const handleWindowDragLeave = (e: DragEvent) => {
+      e.preventDefault();
+      if (e.clientX <= 0 || e.clientY <= 0) {
+        setIsWindowDragging(false);
+      }
+    };
+
+    const handleWindowDrop = (e: DragEvent) => {
+      e.preventDefault();
+      setIsWindowDragging(false);
+      if (status === 'idle' && e.dataTransfer && e.dataTransfer.files) {
+        handleFileSelection(e.dataTransfer.files);
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    window.addEventListener('dragover', handleWindowDragOver);
+    window.addEventListener('dragleave', handleWindowDragLeave);
+    window.addEventListener('drop', handleWindowDrop);
+
     return () => {
+      releaseWakeLock();
+      window.removeEventListener('paste', handlePaste);
+      window.removeEventListener('dragover', handleWindowDragOver);
+      window.removeEventListener('dragleave', handleWindowDragLeave);
+      window.removeEventListener('drop', handleWindowDrop);
       engineRef.current?.destroy();
       socketRef.current?.disconnect();
     };
-  }, []);
+  }, [status]);
 
   const handleFileSelection = (selectedFiles: FileList | null) => {
     if (!selectedFiles || selectedFiles.length === 0) return;
@@ -123,6 +179,11 @@ export const SenderView: React.FC = () => {
         onStatusChange: (newStatus, mode) => {
           setStatus(newStatus);
           setTransportMode(mode);
+          if (newStatus === 'transferring') {
+            acquireWakeLock();
+          } else if (newStatus === 'completed' || newStatus === 'error' || newStatus === 'expired') {
+            releaseWakeLock();
+          }
         },
         onProgress: (p) => {
           setProgress(p);
@@ -533,6 +594,17 @@ export const SenderView: React.FC = () => {
         <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {/* Full-Window Drag & Drop Overlay */}
+      {isWindowDragging && (
+        <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="p-10 rounded-3xl border-2 border-dashed border-emerald-400 bg-emerald-500/10 text-center space-y-3 shadow-[0_0_50px_rgba(34,197,94,0.3)]">
+            <UploadCloud className="w-16 h-16 text-emerald-400 animate-bounce mx-auto" />
+            <h3 className="text-xl font-bold text-white">Drop your files anywhere to beam!</h3>
+            <p className="text-xs text-slate-400 font-mono">Any format • Up to 500 MB • Zero login</p>
+          </div>
         </div>
       )}
     </div>

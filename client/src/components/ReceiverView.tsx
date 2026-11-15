@@ -10,11 +10,15 @@ import {
   RotateCcw,
   ArrowRight,
   MessageSquare,
+  Camera,
+  Eye,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge.js';
 import { ChatPanel } from './ChatPanel.js';
 import { AdminVaultDashboard } from './AdminVaultDashboard.js';
 import { NoteDropComposer } from './NoteDropComposer.js';
+import { QrScannerModal } from './QrScannerModal.js';
+import { FilePreviewModal } from './FilePreviewModal.js';
 import { TransferEngine } from '../lib/transferEngine.js';
 import { importAesKey } from '../lib/crypto.js';
 import {
@@ -65,13 +69,35 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
   const [isZipping, setIsZipping] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
 
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
+  const [previewFile, setPreviewFile] = useState<ReceivedFile | null>(null);
+
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const engineRef = useRef<TransferEngine | null>(null);
+  const wakeLockRef = useRef<any>(null);
+
+  const acquireWakeLock = async () => {
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
+      }
+    } catch {}
+  };
+
+  const releaseWakeLock = () => {
+    if (wakeLockRef.current) {
+      try {
+        wakeLockRef.current.release();
+      } catch {}
+      wakeLockRef.current = null;
+    }
+  };
 
   // Clean up
   useEffect(() => {
     return () => {
+      releaseWakeLock();
       engineRef.current?.destroy();
       socketRef.current?.disconnect();
     };
@@ -182,6 +208,11 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         onStatusChange: (newStatus, mode) => {
           setStatus(newStatus);
           setTransportMode(mode);
+          if (newStatus === 'transferring') {
+            acquireWakeLock();
+          } else if (newStatus === 'completed' || newStatus === 'error' || newStatus === 'expired') {
+            releaseWakeLock();
+          }
         },
         onProgress: (p) => {
           setProgress(p);
@@ -306,6 +337,14 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     }
   };
 
+  const handleQrScanSuccess = (scannedCode: string, scannedKey?: string) => {
+    const clean = scannedCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
+    const newDigits = ['', '', '', '', '', ''];
+    for (let i = 0; i < clean.length; i++) newDigits[i] = clean[i];
+    setDigits(newDigits);
+    startReceiving(clean, scannedKey);
+  };
+
   const handleReset = () => {
     engineRef.current?.destroy();
     socketRef.current?.disconnect();
@@ -382,18 +421,35 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
             ))}
           </div>
 
-          <button
-            onClick={() => startReceiving(fullOtp, initialKey)}
-            disabled={fullOtp.length !== 6}
-            className={`w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-semibold text-sm transition-all ${
-              fullOtp.length === 6
-                ? 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-[0_0_25px_rgba(6,182,212,0.35)] active:scale-[0.99] cursor-pointer'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50'
-            }`}
-          >
-            Connect & Receive Files
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="space-y-3">
+            <button
+              onClick={() => startReceiving(fullOtp, initialKey)}
+              disabled={fullOtp.length !== 6}
+              className={`w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-semibold text-sm transition-all ${
+                fullOtp.length === 6
+                  ? 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-[0_0_25px_rgba(6,182,212,0.35)] active:scale-[0.99] cursor-pointer font-bold'
+                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50'
+              }`}
+            >
+              Connect & Receive Files
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="relative flex py-1 items-center">
+              <div className="flex-grow border-t border-slate-800"></div>
+              <span className="flex-shrink mx-3 text-[10px] uppercase tracking-widest text-slate-500 font-mono">OR</span>
+              <div className="flex-grow border-t border-slate-800"></div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsQrScannerOpen(true)}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold text-xs text-slate-300 hover:text-white bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/50 transition-all cursor-pointer shadow-md"
+            >
+              <Camera className="w-4 h-4 text-cyan-400" />
+              Scan QR Code with Camera
+            </button>
+          </div>
         </div>
       )}
 
@@ -520,16 +576,26 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 ml-3 shrink-0">
+                    <div className="flex items-center gap-1.5 ml-3 shrink-0">
                       {received ? (
-                        <button
-                          onClick={() => triggerFileDownload(received.blob, received.name)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
-                          title="Save File"
-                        >
-                          <Download className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Save</span>
-                        </button>
+                        <>
+                          <button
+                            onClick={() => setPreviewFile(received)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                            title="Preview File in Browser"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                            <span>View</span>
+                          </button>
+                          <button
+                            onClick={() => triggerFileDownload(received.blob, received.name)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                            title="Save File"
+                          >
+                            <Download className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Save</span>
+                          </button>
+                        </>
                       ) : (
                         <span className="text-[11px] text-cyan-400 font-mono animate-pulse">
                           {status === 'transferring' ? 'Streaming...' : 'Preparing beam...'}
@@ -582,6 +648,19 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
           <span>{errorMessage}</span>
         </div>
       )}
+
+      {/* QR Camera Scanner Modal */}
+      <QrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        onScanSuccess={handleQrScanSuccess}
+      />
+
+      {/* In-Browser Document & Image Preview Modal */}
+      <FilePreviewModal
+        file={previewFile}
+        onClose={() => setPreviewFile(null)}
+      />
     </div>
   );
 };

@@ -18,6 +18,7 @@ const clientDistPath = path.resolve(__dirname, '../../client/dist');
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
 
 const app = express();
+app.set('trust proxy', true);
 app.use(helmet({
   contentSecurityPolicy: false, // Allow dev WebRTC/Vite if proxied
 }));

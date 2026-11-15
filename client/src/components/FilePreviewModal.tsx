@@ -1,0 +1,143 @@
+import React, { useState, useEffect } from 'react';
+import { X, Download, FileText, Image, Video, Music, FileQuestion } from 'lucide-react';
+import { ReceivedFile } from '../types.js';
+import { formatBytes, triggerFileDownload } from '../lib/fileUtils.js';
+
+interface FilePreviewModalProps {
+  file: ReceivedFile | null;
+  onClose: () => void;
+}
+
+export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClose }) => {
+  const [textContent, setTextContent] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!file) {
+      setTextContent(null);
+      return;
+    }
+
+    const isText =
+      file.type?.startsWith('text/') ||
+      file.name.endsWith('.txt') ||
+      file.name.endsWith('.json') ||
+      file.name.endsWith('.md') ||
+      file.name.endsWith('.csv') ||
+      file.name.endsWith('.js') ||
+      file.name.endsWith('.ts') ||
+      file.name.endsWith('.html');
+
+    if (isText && file.blob) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setTextContent(reader.result as string);
+      };
+      reader.readAsText(file.blob);
+    } else {
+      setTextContent(null);
+    }
+  }, [file]);
+
+  if (!file) return null;
+
+  const isImage = file.type?.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(file.name);
+  const isPdf = file.type === 'application/pdf' || file.name.endsWith('.pdf');
+  const isVideo = file.type?.startsWith('video/') || /\.(mp4|webm|ogg)$/i.test(file.name);
+  const isAudio = file.type?.startsWith('audio/') || /\.(mp3|wav|ogg)$/i.test(file.name);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl max-h-[90vh] bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 px-6 border-b border-slate-800 bg-slate-950/80">
+          <div className="flex items-center space-x-3 truncate">
+            {isImage ? (
+              <Image className="w-5 h-5 text-emerald-400 shrink-0" />
+            ) : isPdf ? (
+              <FileText className="w-5 h-5 text-red-400 shrink-0" />
+            ) : isVideo ? (
+              <Video className="w-5 h-5 text-blue-400 shrink-0" />
+            ) : isAudio ? (
+              <Music className="w-5 h-5 text-purple-400 shrink-0" />
+            ) : (
+              <FileQuestion className="w-5 h-5 text-cyan-400 shrink-0" />
+            )}
+            <div className="truncate">
+              <h3 className="text-sm font-bold text-white truncate">{file.name}</h3>
+              <p className="text-[11px] text-slate-400 font-mono">{formatBytes(file.size)}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => triggerFileDownload(file.blob, file.name)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold shadow-[0_0_15px_rgba(34,197,94,0.3)] transition-all cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download
+            </button>
+
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Preview Content Body */}
+        <div className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-950/40 flex items-center justify-center min-h-[300px]">
+          {isImage ? (
+            <img
+              src={file.downloadUrl}
+              alt={file.name}
+              className="max-h-[70vh] max-w-full object-contain rounded-xl shadow-lg"
+            />
+          ) : isPdf ? (
+            <iframe
+              src={file.downloadUrl}
+              title={file.name}
+              className="w-full h-[70vh] rounded-xl border border-slate-800 bg-white"
+            />
+          ) : isVideo ? (
+            <video
+              src={file.downloadUrl}
+              controls
+              autoPlay
+              className="max-h-[70vh] max-w-full rounded-xl"
+            />
+          ) : isAudio ? (
+            <div className="p-8 text-center space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mx-auto">
+                <Music className="w-8 h-8" />
+              </div>
+              <audio src={file.downloadUrl} controls className="w-72 sm:w-96" />
+            </div>
+          ) : textContent !== null ? (
+            <pre className="w-full max-h-[70vh] p-4 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-slate-200 overflow-auto whitespace-pre-wrap select-all">
+              {textContent}
+            </pre>
+          ) : (
+            <div className="p-8 text-center space-y-3">
+              <div className="w-16 h-16 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-center text-slate-400 mx-auto">
+                <FileQuestion className="w-8 h-8" />
+              </div>
+              <h4 className="text-sm font-semibold text-white">Preview Not Supported for this File Type</h4>
+              <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                This document is ready to download. Click below to save it to this computer.
+              </p>
+              <button
+                onClick={() => triggerFileDownload(file.blob, file.name)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Save to Computer
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
