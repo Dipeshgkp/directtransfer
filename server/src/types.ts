@@ -1,0 +1,42 @@
+export interface FileMetaSummary {
+  name: string;
+  size: number;
+  type: string;
+}
+
+export interface EphemeralRoom {
+  roomId: string;
+  otp: string;
+  senderSocketId: string;
+  receiverSocketId?: string;
+  senderPublicKey?: string; // ECDH public key for zero-knowledge key exchange
+  receiverPublicKey?: string;
+  filesMeta?: FileMetaSummary[];
+  createdAt: number;
+  expiresAt: number;
+  status: 'waiting' | 'connected' | 'transferring' | 'completed' | 'expired';
+  transportMode: 'unknown' | 'p2p' | 'relay';
+  chatMessages?: any[];
+}
+
+export interface JoinRoomPayload {
+  otp: string;
+  publicKey?: string;
+}
+
+export interface JoinRoomResponse {
+  success: boolean;
+  error?: string;
+  roomId?: string;
+  filesMeta?: FileMetaSummary[];
+  senderPublicKey?: string;
+  expiresAt?: number;
+  chatMessages?: any[];
+}
+
+export interface CreateRoomResponse {
+  success: boolean;
+  roomId: string;
+  otp: string;
+  expiresAt: number;
+}
