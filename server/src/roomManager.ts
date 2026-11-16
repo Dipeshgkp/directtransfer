@@ -9,7 +9,8 @@ export class RoomManager {
   private io?: Server;
   private cleanupTimer: NodeJS.Timeout;
 
-  public static readonly TTL_MS = 10 * 60 * 1000; // 10 minutes
+  public static readonly TTL_MS = 15 * 60 * 1000; // 15 minutes base TTL
+  public static readonly MAX_SESSION_MS = 120 * 60 * 1000; // 2 hours max lifetime for large beams (10GB)
 
   constructor() {
     // Run cleanup interval every 30 seconds to purge expired rooms
@@ -164,6 +165,25 @@ export class RoomManager {
   }
 
   /**
+   * Extends room TTL while active data is flowing (supports large multi-GB transfers up to 10GB)
+   */
+  public touchRoomActivity(roomId: string, etaSeconds?: number): void {
+    const room = this.roomsById.get(roomId);
+    if (!room) return;
+    const now = Date.now();
+    const maxExpiry = room.createdAt + RoomManager.MAX_SESSION_MS;
+    // Calculate required duration: if client reports ETA, add ETA + 5 minutes buffer!
+    const extraSeconds = etaSeconds && etaSeconds > 0 ? Math.ceil(etaSeconds) + 300 : 15 * 60;
+    const targetExpiry = Math.min(now + extraSeconds * 1000, maxExpiry);
+    if (targetExpiry > room.expiresAt) {
+      room.expiresAt = targetExpiry;
+      if (this.io) {
+        this.io.to(room.roomId).emit('ttl-extended', { roomId, expiresAt: room.expiresAt });
+      }
+    }
+  }
+
+  /**
    * Completely destroys room state and notifies peers
    */
   public destroyRoom(roomId: string, reason: 'completed' | 'expired' | 'disconnected' = 'completed'): void {
@@ -218,6 +238,10 @@ export class RoomManager {
   private purgeExpiredRooms(): void {
     const now = Date.now();
     for (const [roomId, room] of this.roomsById.entries()) {
+      // Never purge a room that is actively transferring data within the 2-hour safety ceiling
+      if (room.status === 'transferring' && now < room.createdAt + RoomManager.MAX_SESSION_MS) {
+        continue;
+      }
       if (now > room.expiresAt) {
         this.destroyRoom(roomId, 'expired');
       }

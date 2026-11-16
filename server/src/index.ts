@@ -306,6 +306,7 @@ io.on('connection', (socket: Socket) => {
 
   // 7. Socket Relay Path: File Metadata
   socket.on('relay-meta', (data: { roomId: string; files: FileMetaSummary[]; iv?: string }) => {
+    roomManager.touchRoomActivity(data.roomId);
     const room = roomManager.getRoomById(data.roomId);
     if (room && room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('relay-meta', data);
@@ -325,6 +326,9 @@ io.on('connection', (socket: Socket) => {
     },
     ack?: () => void
   ) => {
+    if (data.chunkIndex % 100 === 0) {
+      roomManager.touchRoomActivity(data.roomId);
+    }
     const room = roomManager.getRoomById(data.roomId);
     if (room && room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('relay-chunk', data);
@@ -350,7 +354,14 @@ io.on('connection', (socket: Socket) => {
     socket.to(data.roomId).emit('chat-message', data.message);
   });
 
-  // 11. Transfer finished / mark completed (keeps room alive until timeout/disconnect)
+  // 11. Active Transfer Heartbeat (extends room TTL adaptively based on remaining ETA)
+  socket.on('transfer-heartbeat', (data: { roomId: string; percent?: number; etaSeconds?: number }) => {
+    if (data && data.roomId) {
+      roomManager.touchRoomActivity(data.roomId, data.etaSeconds);
+    }
+  });
+
+  // 12. Transfer finished / mark completed (keeps room alive until timeout/disconnect)
   socket.on('transfer-finished', (data: { roomId: string }) => {
     roomManager.markCompleted(data.roomId);
   });

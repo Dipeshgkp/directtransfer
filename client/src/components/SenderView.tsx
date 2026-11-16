@@ -31,7 +31,7 @@ import {
   ChatMessage,
 } from '../types.js';
 
-const MAX_TOTAL_SIZE = 500 * 1024 * 1024; // 500 MB
+const MAX_TOTAL_SIZE = 10 * 1024 * 1024 * 1024; // 10 GB
 
 export const SenderView: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
@@ -132,7 +132,7 @@ export const SenderView: React.FC = () => {
     const newTotal = fileArray.reduce((acc, f) => acc + f.size, 0);
 
     if (newTotal > MAX_TOTAL_SIZE) {
-      setErrorMessage(`Total file size (${formatBytes(newTotal)}) exceeds 500 MB limit.`);
+      setErrorMessage(`Total file size (${formatBytes(newTotal)}) exceeds 10 GB limit.`);
       return;
     }
 
@@ -249,6 +249,10 @@ export const SenderView: React.FC = () => {
           }
         });
 
+        socket.on('ttl-extended', (data: { expiresAt: number }) => {
+          if (data?.expiresAt) setExpiresAt(data.expiresAt);
+        });
+
         socket.on('room-expired', () => {
           setStatus('expired');
         });
@@ -331,7 +335,7 @@ export const SenderView: React.FC = () => {
                   PDFs, DOCX, ZIPs, photos, videos — any file format
                 </p>
                 <p className="text-xs text-slate-500 mt-2 font-mono">
-                  Up to 500 MB total · Zero server storage
+                  Up to 10 GB total · Zero server storage
                 </p>
               </div>
             </div>
@@ -611,7 +615,7 @@ export const SenderView: React.FC = () => {
           <div className="p-10 rounded-3xl border-2 border-dashed border-emerald-400 bg-emerald-500/10 text-center space-y-3 shadow-[0_0_50px_rgba(34,197,94,0.3)]">
             <UploadCloud className="w-16 h-16 text-emerald-400 animate-bounce mx-auto" />
             <h3 className="text-xl font-bold text-white">Drop your files anywhere to beam!</h3>
-            <p className="text-xs text-slate-400 font-mono">Any format • Up to 500 MB • Zero login</p>
+            <p className="text-xs text-slate-400 font-mono">Any format • Up to 10 GB • Zero login</p>
           </div>
         </div>
       )}

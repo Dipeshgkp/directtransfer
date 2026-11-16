@@ -30,7 +30,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       const secs = diffSec % 60;
       setTimeLeft(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
 
-      if (diffSec <= 0 && onExpire) {
+      if (diffSec <= 0 && onExpire && status !== 'transferring' && status !== 'completed') {
         onExpire();
       }
     };
@@ -116,13 +116,17 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
       {expiresAt && status !== 'completed' && status !== 'expired' && (
         <div className={`flex items-center gap-1.5 text-xs font-mono px-2.5 py-1 rounded-lg border ${
-          secondsRemaining < 120
-            ? 'bg-rose-950/40 border-rose-800/50 text-rose-300 animate-pulse'
-            : 'bg-slate-800/50 border-slate-700/60 text-slate-300'
+          status === 'transferring'
+            ? 'bg-cyan-950/40 border-cyan-800/50 text-cyan-300'
+            : secondsRemaining < 120
+              ? 'bg-rose-950/40 border-rose-800/50 text-rose-300 animate-pulse'
+              : 'bg-slate-800/50 border-slate-700/60 text-slate-300'
         }`}>
-          <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span>Room TTL:</span>
-          <span className="font-semibold text-white tracking-wider">{timeLeft}</span>
+          <Clock className={`w-3.5 h-3.5 ${status === 'transferring' ? 'text-cyan-400' : 'text-slate-400'}`} />
+          <span>{status === 'transferring' ? 'Active Beam:' : 'Room TTL:'}</span>
+          <span className="font-semibold text-white tracking-wider">
+            {status === 'transferring' && secondsRemaining <= 0 ? 'Streaming...' : timeLeft}
+          </span>
         </div>
       )}
     </div>

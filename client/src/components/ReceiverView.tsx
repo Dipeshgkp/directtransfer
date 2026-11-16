@@ -292,6 +292,10 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         }
       });
 
+      socket.on('ttl-extended', (data: { expiresAt: number }) => {
+        if (data?.expiresAt) setExpiresAt(data.expiresAt);
+      });
+
       socket.on('room-expired', () => {
         setStatus('expired');
       });

@@ -18,6 +18,7 @@ import {
   base64UrlToBuffer,
 } from './crypto.js';
 import { sanitizeFilename } from './fileUtils.js';
+import { OpfsStorage } from './opfsStorage.js';
 
 export interface TransferEngineOptions {
   socket: Socket;
@@ -70,6 +71,8 @@ export class TransferEngine {
   private remoteFilesMeta: FileMetadata[] = [];
   // fileIndex -> (chunkIndex -> ArrayBuffer)
   private receivedFileChunks: Map<number, Map<number, ArrayBuffer>> = new Map();
+  private opfsStorage: OpfsStorage = new OpfsStorage();
+  private useOpfs = false;
   private receivedFiles: ReceivedFile[] = [];
   private hasDecryptionError = false;
   private seenMessageIds: Set<string> = new Set();
@@ -78,6 +81,7 @@ export class TransferEngine {
   private totalTransferBytes = 0;
   private transferredBytes = 0;
   private transferStartTime = 0;
+  private lastHeartbeatTime = 0;
   private isTransferring = false;
   private hasCompleted = false;
 
@@ -211,7 +215,7 @@ export class TransferEngine {
     });
 
     // 4. Socket Relay Transfer Listeners (Receiver side)
-    this.socket.on('relay-meta', (data: { files: FileMetadata[] }) => {
+    this.socket.on('relay-meta', async (data: { files: FileMetadata[] }) => {
       if (!this.isSender) {
         this.remoteFilesMeta = data.files;
         this.totalTransferBytes = data.files.reduce((acc, f) => acc + f.size, 0);
@@ -219,6 +223,7 @@ export class TransferEngine {
         this.transferStartTime = Date.now();
         this.updateStatus('transferring', 'relay');
         this.onFilesMeta?.(data.files);
+        await this.prepareOpfsForFiles(data.files);
       }
     });
 
@@ -428,6 +433,7 @@ export class TransferEngine {
             this.transferStartTime = Date.now();
             this.updateStatus('transferring', 'p2p');
             this.onFilesMeta?.(msg.files);
+            await this.prepareOpfsForFiles(msg.files);
           } else if (msg.type === 'EOF') {
             await this.finalizeAllTransfers();
           } else if (msg.type === 'CHAT') {
@@ -611,6 +617,20 @@ export class TransferEngine {
     this.updateStatus('completed', 'relay');
   }
 
+  private async prepareOpfsForFiles(files: FileMetadata[]): Promise<void> {
+    try {
+      const available = await OpfsStorage.checkAvailable();
+      if (available) {
+        this.useOpfs = true;
+        for (let i = 0; i < files.length; i++) {
+          await this.opfsStorage.initFile(i);
+        }
+      }
+    } catch {
+      this.useOpfs = false;
+    }
+  }
+
   private async handleReceivedChunk(
     fileIndex: number,
     chunkIndex: number,
@@ -639,10 +659,23 @@ export class TransferEngine {
       }
     }
 
-    if (!this.receivedFileChunks.has(fileIndex)) {
-      this.receivedFileChunks.set(fileIndex, new Map<number, ArrayBuffer>());
+    const chunkSize = this.mode === 'p2p' ? RTC_CHUNK_SIZE : RELAY_CHUNK_SIZE;
+    const chunkOffset = chunkIndex * chunkSize;
+
+    if (this.useOpfs) {
+      const written = await this.opfsStorage.writeChunk(fileIndex, chunkOffset, decryptedBuffer);
+      if (!written) {
+        if (!this.receivedFileChunks.has(fileIndex)) {
+          this.receivedFileChunks.set(fileIndex, new Map<number, ArrayBuffer>());
+        }
+        this.receivedFileChunks.get(fileIndex)!.set(chunkIndex, decryptedBuffer);
+      }
+    } else {
+      if (!this.receivedFileChunks.has(fileIndex)) {
+        this.receivedFileChunks.set(fileIndex, new Map<number, ArrayBuffer>());
+      }
+      this.receivedFileChunks.get(fileIndex)!.set(chunkIndex, decryptedBuffer);
     }
-    this.receivedFileChunks.get(fileIndex)!.set(chunkIndex, decryptedBuffer);
 
     this.transferredBytes += decryptedBuffer.byteLength;
     const fileMeta = this.remoteFilesMeta[fileIndex];
@@ -660,19 +693,28 @@ export class TransferEngine {
 
     for (let fIdx = 0; fIdx < this.remoteFilesMeta.length; fIdx++) {
       const meta = this.remoteFilesMeta[fIdx];
-      const chunkMap = this.receivedFileChunks.get(fIdx) || new Map<number, ArrayBuffer>();
-      const chunkSize = this.mode === 'p2p' ? RTC_CHUNK_SIZE : RELAY_CHUNK_SIZE;
-      const totalExpected = Math.ceil(meta.size / chunkSize);
+      let blob: Blob | null = null;
 
-      const sortedChunks: ArrayBuffer[] = [];
-      for (let i = 0; i < totalExpected; i++) {
-        const c = chunkMap.get(i);
-        if (c) {
-          sortedChunks.push(c);
-        }
+      if (this.useOpfs) {
+        blob = await this.opfsStorage.finalizeFile(fIdx, meta.type || 'application/octet-stream');
       }
 
-      const blob = new Blob(sortedChunks, { type: meta.type || 'application/octet-stream' });
+      if (!blob) {
+        const chunkMap = this.receivedFileChunks.get(fIdx) || new Map<number, ArrayBuffer>();
+        const chunkSize = this.mode === 'p2p' ? RTC_CHUNK_SIZE : RELAY_CHUNK_SIZE;
+        const totalExpected = Math.ceil(meta.size / chunkSize);
+
+        const sortedChunks: ArrayBuffer[] = [];
+        for (let i = 0; i < totalExpected; i++) {
+          const c = chunkMap.get(i);
+          if (c) {
+            sortedChunks.push(c);
+          }
+        }
+
+        blob = new Blob(sortedChunks, { type: meta.type || 'application/octet-stream' });
+      }
+
       const safeName = sanitizeFilename(meta.name);
       const downloadUrl = URL.createObjectURL(blob);
 
@@ -713,6 +755,17 @@ export class TransferEngine {
       etaSeconds,
       percent,
     });
+
+    // Periodically emit transfer heartbeat so room TTL automatically expands past remaining ETA
+    const now = Date.now();
+    if (now - this.lastHeartbeatTime > 3000) {
+      this.lastHeartbeatTime = now;
+      this.socket.emit('transfer-heartbeat', {
+        roomId: this.roomId,
+        percent,
+        etaSeconds: Math.ceil(etaSeconds),
+      });
+    }
   }
 
   public async sendChatMessage(text: string): Promise<ChatMessage> {
@@ -777,5 +830,6 @@ export class TransferEngine {
       this.peerConnection = null;
     }
     this.receivedFileChunks.clear();
+    this.opfsStorage.cleanup();
   }
 }
