@@ -76,6 +76,8 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
   const socketRef = useRef<Socket | null>(null);
   const engineRef = useRef<TransferEngine | null>(null);
   const wakeLockRef = useRef<any>(null);
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   const acquireWakeLock = async () => {
     try {
@@ -284,7 +286,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
       });
 
       socket.on('peer-disconnected', () => {
-        if (status !== 'completed') {
+        if (statusRef.current !== 'completed') {
           setStatus('error');
           setErrorMessage('Sender disconnected.');
         }

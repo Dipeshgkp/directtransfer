@@ -54,6 +54,8 @@ export const SenderView: React.FC = () => {
   const socketRef = useRef<Socket | null>(null);
   const engineRef = useRef<TransferEngine | null>(null);
   const wakeLockRef = useRef<any>(null);
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   const acquireWakeLock = async () => {
     try {
@@ -72,10 +74,19 @@ export const SenderView: React.FC = () => {
     }
   };
 
-  // Clean up and global event listeners
+  // Clean up only on component unmount
+  useEffect(() => {
+    return () => {
+      releaseWakeLock();
+      engineRef.current?.destroy();
+      socketRef.current?.disconnect();
+    };
+  }, []);
+
+  // Global paste and drag-drop event listeners
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
-      if (status !== 'idle') return;
+      if (statusRef.current !== 'idle') return;
       if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
         handleFileSelection(e.clipboardData.files);
       }
@@ -83,7 +94,7 @@ export const SenderView: React.FC = () => {
 
     const handleWindowDragOver = (e: DragEvent) => {
       e.preventDefault();
-      if (status === 'idle') setIsWindowDragging(true);
+      if (statusRef.current === 'idle') setIsWindowDragging(true);
     };
 
     const handleWindowDragLeave = (e: DragEvent) => {
@@ -96,7 +107,7 @@ export const SenderView: React.FC = () => {
     const handleWindowDrop = (e: DragEvent) => {
       e.preventDefault();
       setIsWindowDragging(false);
-      if (status === 'idle' && e.dataTransfer && e.dataTransfer.files) {
+      if (statusRef.current === 'idle' && e.dataTransfer && e.dataTransfer.files) {
         handleFileSelection(e.dataTransfer.files);
       }
     };
@@ -107,15 +118,12 @@ export const SenderView: React.FC = () => {
     window.addEventListener('drop', handleWindowDrop);
 
     return () => {
-      releaseWakeLock();
       window.removeEventListener('paste', handlePaste);
       window.removeEventListener('dragover', handleWindowDragOver);
       window.removeEventListener('dragleave', handleWindowDragLeave);
       window.removeEventListener('drop', handleWindowDrop);
-      engineRef.current?.destroy();
-      socketRef.current?.disconnect();
     };
-  }, [status]);
+  }, []);
 
   const handleFileSelection = (selectedFiles: FileList | null) => {
     if (!selectedFiles || selectedFiles.length === 0) return;
@@ -235,7 +243,7 @@ export const SenderView: React.FC = () => {
         });
 
         socket.on('peer-disconnected', () => {
-          if (status !== 'completed') {
+          if (statusRef.current !== 'completed') {
             setStatus('error');
             setErrorMessage('Receiver disconnected prematurely.');
           }

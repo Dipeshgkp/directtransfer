@@ -204,6 +204,11 @@ export class RoomManager {
   public handleSocketDisconnect(socketId: string): void {
     const roomId = this.socketToRoom.get(socketId);
     if (!roomId) return;
+    const room = this.roomsById.get(roomId);
+    if (room && room.status === 'completed') {
+      // Completed transfers remain accessible for ongoing chat/notes until TTL expires
+      return;
+    }
     this.destroyRoom(roomId, 'disconnected');
   }
 
