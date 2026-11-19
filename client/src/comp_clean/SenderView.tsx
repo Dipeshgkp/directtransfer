@@ -210,6 +210,11 @@ export const SenderView: React.FC<SenderViewProps> = ({
 
   useEffect(() => {
     statusRef.current = status;
+    if (status === 'waiting' || status === 'connecting' || status === 'connected') {
+      if (typeof window !== 'undefined' && window.scrollY > 80) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
   }, [status]);
 
   useEffect(() => {
@@ -382,6 +387,10 @@ export const SenderView: React.FC<SenderViewProps> = ({
 
   const handleCreateRoom = useCallback(async (isTextOnly = false) => {
     if (!isTextOnly && files.length === 0) return;
+
+    if (typeof window !== 'undefined' && window.scrollY > 80) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 
     try {
       setStatus('waiting');
@@ -937,7 +946,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
                             placeholder="Set custom download password..."
                             value={customPassword}
                             onChange={(e) => setCustomPassword(e.target.value)}
-                            autoFocus
                             className="w-full px-3 py-2 rounded-md bg-bg-1 border border-amber-500/40 text-xs text-text-1 placeholder-text-muted outline-none focus:border-amber-400 font-mono transition-all"
                           />
                         </div>
@@ -1156,9 +1164,9 @@ export const SenderView: React.FC<SenderViewProps> = ({
                     engineRef.current?.cancelTransfer('Transfer cancelled by sender');
                     handleReset();
                   }}
-                  className="text-xs text-rose-400 hover:text-rose-300 transition-colors inline-flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-md hover:bg-rose-500/10"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 hover:border-rose-300 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shadow-sm"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                   <span>Cancel Transfer</span>
                 </button>
               </div>

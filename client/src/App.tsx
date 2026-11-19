@@ -86,6 +86,7 @@ export const AppContent: React.FC = () => {
     if (codeParam) {
       setInitialCode(codeParam);
       setMode('receive');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (keyParam) {
       setInitialKey(keyParam);

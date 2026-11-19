@@ -113,7 +113,12 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
 
   useEffect(() => {
     statusRef.current = status;
-  }, [status]);
+    if (status === 'connecting' || status === 'connected' || (filesMeta.length > 0 && !isTransferApproved)) {
+      if (typeof window !== 'undefined' && window.scrollY > 80) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  }, [status, filesMeta.length, isTransferApproved]);
 
   // Tab-close safeguard
   useEffect(() => {
@@ -149,6 +154,10 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     async (code: string, providedRawKey?: string) => {
       const cleanCode = code.trim().toUpperCase();
       if (cleanCode.length !== 6) return;
+
+      if (typeof window !== 'undefined' && window.scrollY > 80) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
 
       try {
         setStatus('connecting');
@@ -497,7 +506,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
                 placeholder="Enter password..."
                 value={unlockPassword}
                 onChange={(e) => setUnlockPassword(e.target.value)}
-                autoFocus
                 className="w-full px-4 py-2.5 rounded-md bg-bg-1 border border-border-strong focus:border-amber-400 text-sm text-text-1 placeholder-text-muted outline-none text-center font-mono tracking-wider transition-all"
               />
 
@@ -636,9 +644,9 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
                 <span>Accept & Download</span>
               </Button>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="lg"
-                className="w-full border-rose-500/30 text-rose-400 hover:bg-rose-500/10"
+                className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:border-rose-700 dark:hover:text-rose-300 shadow-sm"
                 onClick={handleDeclineTransfer}
               >
                 <span>Decline</span>
@@ -814,10 +822,10 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
                     engineRef.current?.cancelTransfer('Transfer cancelled by receiver');
                     handleReset();
                   }}
-                  className="text-xs text-rose-400 hover:text-rose-300 transition-colors inline-flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-md hover:bg-rose-500/10"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 hover:border-rose-300 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shadow-sm"
                 >
-                  <X className="w-3.5 h-3.5" />
-                  <span>Cancel Download</span>
+                  <X className="w-4 h-4" />
+                  <span>Cancel Transfer</span>
                 </button>
               </div>
             )}

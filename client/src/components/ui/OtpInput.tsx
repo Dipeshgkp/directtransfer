@@ -23,9 +23,9 @@ export const OtpInput: React.FC<OtpInputProps> = ({
   const digits = Array.from({ length }, (_, i) => value[i] || '');
 
   useEffect(() => {
-    // Focus first input on mount if empty and not disabled
+    // Focus first input on mount if empty and not disabled without scrolling window
     if (!value && !disabled && inputRefs.current[0]) {
-      inputRefs.current[0].focus();
+      inputRefs.current[0].focus({ preventScroll: true });
     }
   }, []);
 
@@ -39,7 +39,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({
       onChange(updatedStr);
 
       if (index < length - 1) {
-        inputRefs.current[index + 1]?.focus();
+        inputRefs.current[index + 1]?.focus({ preventScroll: true });
       }
 
       if (updatedStr.length === length) {
@@ -58,12 +58,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({
       } else if (index > 0) {
         newDigits[index - 1] = '';
         onChange(newDigits.join(''));
-        inputRefs.current[index - 1]?.focus();
+        inputRefs.current[index - 1]?.focus({ preventScroll: true });
       }
     } else if (e.key === 'ArrowLeft' && index > 0) {
-      inputRefs.current[index - 1]?.focus();
+      inputRefs.current[index - 1]?.focus({ preventScroll: true });
     } else if (e.key === 'ArrowRight' && index < length - 1) {
-      inputRefs.current[index + 1]?.focus();
+      inputRefs.current[index + 1]?.focus({ preventScroll: true });
     }
   };
 
@@ -73,7 +73,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({
     if (pasted) {
       onChange(pasted.toUpperCase());
       const nextIndex = Math.min(pasted.length, length - 1);
-      inputRefs.current[nextIndex]?.focus();
+      inputRefs.current[nextIndex]?.focus({ preventScroll: true });
       if (pasted.length === length) {
         onComplete?.(pasted.toUpperCase());
       }

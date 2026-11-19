@@ -37,11 +37,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
-    if (isOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isOpen && chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
     }
   }, [messages, isOpen]);
 
@@ -131,7 +132,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
 
           {/* Messages Container */}
-          <div className="h-44 overflow-y-auto space-y-2 p-3 rounded-md bg-bg-1 border border-border-subtle custom-scrollbar">
+          <div ref={chatContainerRef} className="h-44 overflow-y-auto space-y-2 p-3 rounded-md bg-bg-1 border border-border-subtle custom-scrollbar">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-text-muted space-y-1">
                 <p className="text-xs">No notes exchanged yet in this room.</p>
