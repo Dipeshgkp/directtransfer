@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Download, FileText, Image, Video, Music, FileQuestion } from 'lucide-react';
+import { X, Download, FileText, Image, Video, Music, FileQuestion, AlertTriangle } from 'lucide-react';
 import { ReceivedFile } from '../types.js';
-import { formatBytes, triggerFileDownload } from '../lib/fileUtils.js';
+import { formatBytes, triggerFileDownload, checkFileSafety } from '../lib/fileUtils.js';
 
 interface FilePreviewModalProps {
   file: ReceivedFile | null;
@@ -17,17 +17,16 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
       return;
     }
 
-    const isText =
-      file.type?.startsWith('text/') ||
+    // Only read safe plaintext formats (no html/svg/executable)
+    const isSafeText =
+      (file.type?.startsWith('text/') && !file.type.includes('html') && !file.type.includes('xml')) ||
       file.name.endsWith('.txt') ||
       file.name.endsWith('.json') ||
       file.name.endsWith('.md') ||
       file.name.endsWith('.csv') ||
-      file.name.endsWith('.js') ||
-      file.name.endsWith('.ts') ||
-      file.name.endsWith('.html');
+      file.name.endsWith('.log');
 
-    if (isText && file.blob) {
+    if (isSafeText && file.blob) {
       const reader = new FileReader();
       reader.onload = () => {
         setTextContent(reader.result as string);
@@ -40,8 +39,11 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
 
   if (!file) return null;
 
-  const isImage = file.type?.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(file.name);
-  const isPdf = file.type === 'application/pdf' || file.name.endsWith('.pdf');
+  const safety = checkFileSafety(file.name);
+  const isRasterImage =
+    (/\.(png|jpe?g|gif|webp)$/i.test(file.name) || (file.type?.startsWith('image/') && !file.name.endsWith('.svg') && file.type !== 'image/svg+xml')) &&
+    !safety.isDangerous;
+  const isPdf = (file.type === 'application/pdf' || file.name.endsWith('.pdf')) && !safety.isDangerous;
   const isVideo = file.type?.startsWith('video/') || /\.(mp4|webm|ogg)$/i.test(file.name);
   const isAudio = file.type?.startsWith('audio/') || /\.(mp3|wav|ogg)$/i.test(file.name);
 
@@ -51,7 +53,9 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
         {/* Header */}
         <div className="flex items-center justify-between p-4 px-6 border-b border-slate-800 bg-slate-950/80">
           <div className="flex items-center space-x-3 truncate">
-            {isImage ? (
+            {safety.isDangerous ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            ) : isRasterImage ? (
               <Image className="w-5 h-5 text-emerald-400 shrink-0" />
             ) : isPdf ? (
               <FileText className="w-5 h-5 text-red-400 shrink-0" />
@@ -86,9 +90,34 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
           </div>
         </div>
 
+        {/* Safety Banner if executable or double extension */}
+        {safety.isDangerous && (
+          <div className="px-6 py-2.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{safety.reason || 'Potentially harmful file format. Inline preview is disabled for security.'}</span>
+          </div>
+        )}
+
         {/* Preview Content Body */}
         <div className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-950/40 flex items-center justify-center min-h-[300px]">
-          {isImage ? (
+          {safety.isDangerous ? (
+            <div className="p-8 text-center space-y-3">
+              <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
+                <AlertTriangle className="w-8 h-8" />
+              </div>
+              <h4 className="text-sm font-semibold text-white">Preview Blocked for Security</h4>
+              <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                Executable scripts and non-raster vectors cannot be previewed in the browser. You may download this file if you trust the sender.
+              </p>
+              <button
+                onClick={() => triggerFileDownload(file.blob, file.name)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Download Anyway
+              </button>
+            </div>
+          ) : isRasterImage ? (
             <img
               src={file.downloadUrl}
               alt={file.name}
@@ -98,6 +127,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
             <iframe
               src={file.downloadUrl}
               title={file.name}
+              sandbox="allow-same-origin"
               className="w-full h-[70vh] rounded-xl border border-slate-800 bg-white"
             />
           ) : isVideo ? (

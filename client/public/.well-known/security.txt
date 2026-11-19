@@ -1,0 +1,9 @@
+Contact: mailto:security@directtransfer.in
+Contact: https://directtransfer.in/security
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://directtransfer.in/.well-known/security.txt
+Policy: https://directtransfer.in/security
+Acknowledgments: https://directtransfer.in/security/hall-of-fame
+Hiring: https://directtransfer.in/careers
+Encryption: https://directtransfer.in/pgp-key.txt

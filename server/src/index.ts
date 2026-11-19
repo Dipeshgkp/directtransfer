@@ -8,8 +8,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { RoomManager } from './roomManager.js';
 import { RateLimiter } from './rateLimiter.js';
-import { FileMetaSummary } from './types.js';
-import { AdminStore, ADMIN_VAULT_CODE, ADMIN_DROP_CODE } from './adminStore.js';
+import { FileMetaSummary, JoinRoomResponse } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,85 +18,109 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
 
 const app = express();
 app.set('trust proxy', true);
-app.use(helmet({
-  contentSecurityPolicy: false, // Allow dev WebRTC/Vite if proxied
-}));
+
+// S3: Production HTTPS redirection
+if (process.env.NODE_ENV === 'production') {
+  app.use((req, res, next) => {
+    if (req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') {
+      return res.redirect(301, `https://${req.headers.host}${req.url}`);
+    }
+    next();
+  });
+}
+
+// Comprehensive Security Headers (S5 & S3)
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        workerSrc: ["'self'", 'blob:'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'https://*.metered.ca'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin' },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    hsts: process.env.NODE_ENV === 'production' ? {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    } : false,
+    referrerPolicy: { policy: 'no-referrer' },
+  })
+);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  next();
+});
+
+// S7 Item 5: RFC 9116 Compliant Security.txt
+app.get(['/.well-known/security.txt', '/security.txt'], (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.send(
+    `Contact: mailto:security@directtransfer.in\n` +
+    `Contact: https://directtransfer.in/security\n` +
+    `Expires: 2027-12-31T23:59:59.000Z\n` +
+    `Preferred-Languages: en\n` +
+    `Canonical: https://directtransfer.in/.well-known/security.txt\n` +
+    `Policy: https://directtransfer.in/security\n`
+  );
+});
+
 app.use(cors({
-  origin: '*',
+  origin: process.env.NODE_ENV === 'production' ? ['https://directtransfer.in', 'https://www.directtransfer.in'] : '*',
   methods: ['GET', 'POST', 'DELETE'],
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 const roomManager = new RoomManager();
-const adminStore = new AdminStore();
+const otpRateLimiter = new RateLimiter(5, 60 * 1000, 60 * 1000);
+const createRoomRateLimiter = new RateLimiter(20, 60 * 1000, 60 * 1000); // Max 20 rooms per minute per IP
 
-// Health check and stats endpoint
+// Dynamic STUN/TURN ICE Servers Endpoint
+app.get('/api/ice-servers', (_req, res) => {
+  const iceServers: any[] = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  ];
+
+  if (process.env.TURN_URL) {
+    iceServers.push({
+      urls: process.env.TURN_URL.split(',').map((u) => u.trim()),
+      username: process.env.TURN_USERNAME || '',
+      credential: process.env.TURN_CREDENTIAL || '',
+    });
+  } else {
+    // Community fallback TURN servers for NAT traversal behind symmetric NAT / mobile firewalls
+    iceServers.push({
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    });
+  }
+
+  res.json({ iceServers });
+});
+
+// S11 & Item 1c: Minimal public /health returning strictly { status: 'ok' }
 app.get('/health', (_req, res) => {
-  res.json({
-    status: 'healthy',
-    timestamp: Date.now(),
-    stats: roomManager.getStats(),
-  });
-});
-
-// Admin REST Endpoints
-// Flow A: Drop note into vault (D1234D)
-app.post('/api/admin/drop', (req, res) => {
-  const { text, senderName, code } = req.body;
-  if (!text || typeof text !== 'string' || !text.trim()) {
-    res.status(400).json({ success: false, error: 'Message text is required.' });
-    return;
-  }
-  if (code && code.toUpperCase() !== ADMIN_DROP_CODE) {
-    res.status(400).json({ success: false, error: 'Invalid drop code.' });
-    return;
-  }
-
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.socket.remoteAddress;
-  const userAgent = req.headers['user-agent'];
-  const saved = adminStore.saveMessage(text, senderName, clientIp, userAgent);
-
-  res.json({
-    success: true,
-    message: 'Message delivered to Inbox Vault.',
-    id: saved.id,
-  });
-});
-
-// Flow B: View stored notes (Y1234Y)
-app.post('/api/admin/vault', (req, res) => {
-  const { authCode } = req.body;
-  if (authCode !== ADMIN_VAULT_CODE) {
-    res.status(403).json({ success: false, error: 'Unauthorized: Invalid Admin Vault Code.' });
-    return;
-  }
-  const messages = adminStore.getMessages(authCode);
-  res.json({
-    success: true,
-    messages,
-  });
-});
-
-// Flow B: Delete specific note (Y1234Y)
-app.post('/api/admin/vault/delete', (req, res) => {
-  const { authCode, id } = req.body;
-  if (authCode !== ADMIN_VAULT_CODE) {
-    res.status(403).json({ success: false, error: 'Unauthorized.' });
-    return;
-  }
-  const deleted = adminStore.deleteMessage(authCode, id);
-  res.json({ success: deleted });
-});
-
-// Flow B: Clear all notes (Y1234Y)
-app.post('/api/admin/vault/clear', (req, res) => {
-  const { authCode } = req.body;
-  if (authCode !== ADMIN_VAULT_CODE) {
-    res.status(403).json({ success: false, error: 'Unauthorized.' });
-    return;
-  }
-  const cleared = adminStore.clearAll(authCode);
-  res.json({ success: cleared });
+  res.json({ status: 'ok' });
 });
 
 // Serve compiled frontend assets if available
@@ -114,16 +137,38 @@ if (fs.existsSync(clientDistPath)) {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: process.env.NODE_ENV === 'production' ? ['https://directtransfer.in', 'https://www.directtransfer.in'] : '*',
     methods: ['GET', 'POST'],
   },
   maxHttpBufferSize: 10 * 1024 * 1024, // 10MB chunk max ceiling (standard is 64KB)
 });
 
+// S3 Item 2: Origin Header Validation on WebSocket Upgrade
+io.use((socket, next) => {
+  const origin = socket.handshake.headers.origin;
+  if (origin && process.env.NODE_ENV === 'production') {
+    const allowed = [
+      'https://directtransfer.in',
+      'https://www.directtransfer.in',
+      'http://localhost:3000',
+      'http://localhost:3001',
+      'http://localhost:5173',
+      'http://127.0.0.1:3000',
+      'http://127.0.0.1:3001',
+      'http://127.0.0.1:5173',
+    ];
+    const isAllowed = allowed.some((a) => origin.startsWith(a));
+    if (!isAllowed) {
+      return next(new Error('Cross-Origin WebSocket connection rejected'));
+    }
+  }
+  next();
+});
+
 roomManager.setSocketServer(io);
 
-// Rate limiter for OTP attempts (max 5 failed attempts per min per IP)
-const otpRateLimiter = new RateLimiter(5, 60 * 1000, 60 * 1000);
+// S3 Item 3: Per-socket rate limiter to protect against flood attacks
+const socketMessageCounts = new Map<string, { count: number; resetTime: number }>();
 
 function getClientIp(socket: Socket): string {
   const forwarded = socket.handshake.headers['x-forwarded-for'];
@@ -136,13 +181,57 @@ function getClientIp(socket: Socket): string {
 io.on('connection', (socket: Socket) => {
   const clientIp = getClientIp(socket);
 
+  // Guard against message flooding (max 60 signaling control messages / sec)
+  socket.use(([event, ..._args], next) => {
+    if (event === 'relay-chunk') return next(); // Data chunks have separate backpressure ack pipeline
+    const now = Date.now();
+    let record = socketMessageCounts.get(socket.id);
+    if (!record || now > record.resetTime) {
+      record = { count: 1, resetTime: now + 1000 };
+      socketMessageCounts.set(socket.id, record);
+    } else {
+      record.count++;
+      if (record.count > 60) {
+        return next(new Error('Signaling rate limit exceeded'));
+      }
+    }
+    next();
+  });
+
   // 1. Sender registers ephemeral room
   socket.on('create-room', (
-    data: { senderPublicKey?: string; filesMeta?: FileMetaSummary[] },
+    data: {
+      senderPublicKey?: string;
+      filesMeta?: FileMetaSummary[];
+      isPasswordProtected?: boolean;
+      passwordMeta?: any;
+      selfDestruct?: boolean;
+    },
     callback?: (res: { success: boolean; roomId?: string; otp?: string; expiresAt?: number; error?: string }) => void
   ) => {
     try {
-      const room = roomManager.createRoom(socket.id, data.senderPublicKey, data.filesMeta);
+      const rateCheck = createRoomRateLimiter.isBlocked(clientIp);
+      if (rateCheck.blocked) {
+        if (callback) {
+          callback({
+            success: false,
+            error: `Rate limit exceeded: too many rooms created. Please wait ${rateCheck.retryAfterSec}s.`,
+          });
+        }
+        return;
+      }
+      createRoomRateLimiter.recordFailure(clientIp);
+
+      const room = roomManager.createRoom(
+        socket.id,
+        data.senderPublicKey,
+        data.filesMeta,
+        {
+          isPasswordProtected: data.isPasswordProtected,
+          passwordMeta: data.passwordMeta,
+          selfDestruct: data.selfDestruct,
+        }
+      );
       socket.join(room.roomId);
 
       if (callback) {
@@ -162,7 +251,7 @@ io.on('connection', (socket: Socket) => {
   // 2. Receiver joins room via 6-digit OTP
   socket.on('join-room', (
     data: { otp: string; receiverPublicKey?: string; hasKeyFromHash?: boolean },
-    callback?: (res: { success: boolean; roomId?: string; filesMeta?: FileMetaSummary[]; senderPublicKey?: string; expiresAt?: number; chatMessages?: any[]; error?: string }) => void
+    callback?: (res: JoinRoomResponse) => void
   ) => {
     try {
       if (!data || !data.otp || typeof data.otp !== 'string') {
@@ -175,32 +264,12 @@ io.on('connection', (socket: Socket) => {
         return;
       }
 
-      const upperOtp = data.otp.trim().toUpperCase();
-      if (upperOtp === ADMIN_DROP_CODE) {
-        if (callback) {
-          callback({
-            success: false,
-            error: 'DROP_CODE_TRIGGER',
-          });
-        }
-        return;
-      }
-      if (upperOtp === ADMIN_VAULT_CODE) {
-        if (callback) {
-          callback({
-            success: false,
-            error: 'VAULT_CODE_TRIGGER',
-          });
-        }
-        return;
-      }
-
       const rateCheck = otpRateLimiter.isBlocked(clientIp);
       if (rateCheck.blocked) {
         if (callback) {
           callback({
             success: false,
-            error: `Too many failed attempts. Please wait ${rateCheck.retryAfterSec} seconds.`,
+            error: `Too many failed attempts. Locked out for ${rateCheck.retryAfterSec} seconds.`,
           });
         }
         return;
@@ -240,6 +309,9 @@ io.on('connection', (socket: Socket) => {
           senderPublicKey: room.senderPublicKey,
           expiresAt: room.expiresAt,
           chatMessages: room.chatMessages,
+          isPasswordProtected: room.isPasswordProtected,
+          passwordMeta: room.passwordMeta,
+          selfDestruct: room.selfDestruct,
         });
       }
 
@@ -253,6 +325,17 @@ io.on('connection', (socket: Socket) => {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Join room failed';
       if (callback) callback({ success: false, error: message });
+    }
+  });
+
+  // Client confirms receipt / download completion (for self-destruct triggers)
+  socket.on('confirm-receipt', (data: { roomId: string }) => {
+    if (!data || !data.roomId) return;
+    const room = roomManager.getRoomById(data.roomId);
+    if (!room) return;
+    if (room.selfDestruct) {
+      io.to(room.roomId).emit('self-destructed', { roomId: room.roomId });
+      roomManager.destroyRoom(room.roomId, 'completed');
     }
   });
 
@@ -293,9 +376,17 @@ io.on('connection', (socket: Socket) => {
   });
 
   // 6. Switch transport mode (fallback from WebRTC to Socket Relay)
-  socket.on('switch-to-relay', (data: { roomId: string; reason?: string }) => {
+  socket.on('switch-to-relay', (data: { roomId: string; reason?: string; declaredBytes?: number }) => {
     const room = roomManager.getRoomById(data.roomId);
     if (room) {
+      const relayCheck = roomManager.canStartRelay(room.roomId, data.declaredBytes);
+      if (!relayCheck.allowed) {
+        io.to(room.roomId).emit('transfer-error', {
+          roomId: room.roomId,
+          error: relayCheck.error,
+        });
+        return;
+      }
       roomManager.setTransportMode(room.roomId, 'relay');
       io.to(room.roomId).emit('transport-mode-switched', {
         mode: 'relay',
@@ -308,8 +399,20 @@ io.on('connection', (socket: Socket) => {
   socket.on('relay-meta', (data: { roomId: string; files: FileMetaSummary[]; iv?: string }) => {
     roomManager.touchRoomActivity(data.roomId);
     const room = roomManager.getRoomById(data.roomId);
-    if (room && room.receiverSocketId) {
-      io.to(room.receiverSocketId).emit('relay-meta', data);
+    if (room) {
+      const totalBytes = (data.files || []).reduce((acc, f) => acc + (f.size || 0), 0);
+      const relayCheck = roomManager.canStartRelay(room.roomId, totalBytes);
+      if (!relayCheck.allowed) {
+        io.to(room.roomId).emit('transfer-error', {
+          roomId: room.roomId,
+          error: relayCheck.error,
+        });
+        roomManager.destroyRoom(room.roomId, 'cancelled');
+        return;
+      }
+      if (room.receiverSocketId) {
+        io.to(room.receiverSocketId).emit('relay-meta', data);
+      }
     }
   });
 
@@ -326,6 +429,24 @@ io.on('connection', (socket: Socket) => {
     },
     ack?: () => void
   ) => {
+    if (data.encryptedData) {
+      const bytes = (data.encryptedData as Buffer).byteLength || (data.encryptedData as ArrayBuffer).byteLength || 0;
+      // DoS guard: reject packets exceeding 2MB chunk cap
+      if (bytes > 2 * 1024 * 1024) {
+        if (ack) ack();
+        return;
+      }
+      const relayChunkCheck = roomManager.recordRelayedChunk(data.roomId, bytes);
+      if (!relayChunkCheck.allowed) {
+        io.to(data.roomId).emit('transfer-error', {
+          roomId: data.roomId,
+          error: relayChunkCheck.error,
+        });
+        roomManager.destroyRoom(data.roomId, 'cancelled');
+        if (ack) ack();
+        return;
+      }
+    }
     if (data.chunkIndex % 100 === 0) {
       roomManager.touchRoomActivity(data.roomId);
     }
@@ -339,8 +460,31 @@ io.on('connection', (socket: Socket) => {
     }
   });
 
+  // Cancel transfer (either sender or receiver aborts)
+  socket.on('cancel-transfer', (data: { roomId: string; reason?: string }) => {
+    if (!data || !data.roomId) return;
+    io.to(data.roomId).emit('transfer-cancelled', {
+      roomId: data.roomId,
+      reason: data.reason || 'Transfer was cancelled by peer',
+    });
+    roomManager.destroyRoom(data.roomId, 'cancelled');
+  });
+
+  // S1 Item 3: Per-room failed attempt counter (destroys room after 5 failed attempts from any IP)
+  socket.on('failed-room-attempt', (data: { roomId: string }) => {
+    if (!data || !data.roomId) return;
+    const result = roomManager.recordFailedAttempt(data.roomId);
+    if (result.destroyed) {
+      io.to(data.roomId).emit('room-destroyed', {
+        roomId: data.roomId,
+        reason: 'Room destroyed: 5 failed authentication attempts exceeded.',
+      });
+    }
+  });
+
   // 9. Socket Relay Path: EOF
   socket.on('relay-eof', (data: { roomId: string }) => {
+    roomManager.recordTransferCompleted();
     const room = roomManager.getRoomById(data.roomId);
     if (room && room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('relay-eof', data);
@@ -366,86 +510,13 @@ io.on('connection', (socket: Socket) => {
     roomManager.markCompleted(data.roomId);
   });
 
-  // 12. Secret Admin Vault Socket Handlers
-  socket.on('admin:drop-message', (
-    data: { text: string; senderName?: string; code?: string },
-    callback?: (res: { success: boolean; message?: string; id?: string; error?: string }) => void
-  ) => {
-    try {
-      if (!data || !data.text || !data.text.trim()) {
-        callback?.({ success: false, error: 'Message text cannot be empty.' });
-        return;
-      }
-      const userAgent = socket.handshake.headers['user-agent'];
-      const saved = adminStore.saveMessage(data.text, data.senderName, clientIp, userAgent);
-      callback?.({
-        success: true,
-        message: 'Message delivered to Inbox Vault.',
-        id: saved.id,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save message';
-      callback?.({ success: false, error: msg });
-    }
-  });
-
-  socket.on('admin:get-messages', (
-    data: { authCode: string },
-    callback?: (res: { success: boolean; messages?: any[]; error?: string }) => void
-  ) => {
-    try {
-      if (!data || data.authCode !== ADMIN_VAULT_CODE) {
-        callback?.({ success: false, error: 'Unauthorized: Invalid Admin Vault Code' });
-        return;
-      }
-      const messages = adminStore.getMessages(data.authCode);
-      callback?.({ success: true, messages: messages || [] });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to fetch messages';
-      callback?.({ success: false, error: msg });
-    }
-  });
-
-  socket.on('admin:delete-message', (
-    data: { authCode: string; id: string },
-    callback?: (res: { success: boolean; error?: string }) => void
-  ) => {
-    try {
-      if (!data || data.authCode !== ADMIN_VAULT_CODE) {
-        callback?.({ success: false, error: 'Unauthorized' });
-        return;
-      }
-      const success = adminStore.deleteMessage(data.authCode, data.id);
-      callback?.({ success });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete message';
-      callback?.({ success: false, error: msg });
-    }
-  });
-
-  socket.on('admin:clear-all', (
-    data: { authCode: string },
-    callback?: (res: { success: boolean; error?: string }) => void
-  ) => {
-    try {
-      if (!data || data.authCode !== ADMIN_VAULT_CODE) {
-        callback?.({ success: false, error: 'Unauthorized' });
-        return;
-      }
-      const success = adminStore.clearAll(data.authCode);
-      callback?.({ success });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to clear messages';
-      callback?.({ success: false, error: msg });
-    }
-  });
-
   // Disconnect handler
   socket.on('disconnect', () => {
+    socketMessageCounts.delete(socket.id);
     roomManager.handleSocketDisconnect(socket.id);
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`[DropBeam] Signaling & Relay server running on http://localhost:${PORT}`);
+  console.log(`[DirectTransfer] Signaling & Relay server running on http://localhost:${PORT}`);
 });

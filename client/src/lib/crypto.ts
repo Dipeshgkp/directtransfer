@@ -177,3 +177,106 @@ export async function decryptChunk(
     ciphertext
   );
 }
+
+/**
+ * Derives an AES-256-GCM CryptoKey from a user-supplied password using PBKDF2 (100,000 iterations).
+ */
+export async function deriveKeyFromPassword(
+  password: string,
+  salt: Uint8Array
+): Promise<CryptoKey> {
+  const enc = new TextEncoder();
+  const passwordKey = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveKey']
+  );
+
+  return window.crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: salt as BufferSource,
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    passwordKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+/**
+ * Encrypts arbitrary text (like the room AES key) using a user password.
+ * Returns salt, IV, and ciphertext in URL-safe Base64.
+ */
+export async function encryptTextWithPassword(
+  password: string,
+  plaintext: string
+): Promise<{ salt: string; iv: string; ciphertext: string }> {
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKeyFromPassword(password, salt);
+
+  const enc = new TextEncoder();
+  const encryptedBuf = await window.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    enc.encode(plaintext)
+  );
+
+  return {
+    salt: bufferToBase64Url(salt.buffer),
+    iv: bufferToBase64Url(iv.buffer),
+    ciphertext: bufferToBase64Url(encryptedBuf),
+  };
+}
+
+/**
+ * Decrypts text encrypted with encryptTextWithPassword.
+ */
+export async function decryptTextWithPassword(
+  password: string,
+  ciphertextBase64: string,
+  saltBase64: string,
+  ivBase64: string
+): Promise<string> {
+  const salt = new Uint8Array(base64UrlToBuffer(saltBase64));
+  const iv = new Uint8Array(base64UrlToBuffer(ivBase64));
+  const ciphertext = base64UrlToBuffer(ciphertextBase64);
+
+  const key = await deriveKeyFromPassword(password, salt);
+  const decryptedBuf = await window.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    ciphertext
+  );
+
+  const dec = new TextDecoder();
+  return dec.decode(decryptedBuf);
+}
+
+/**
+ * Computes a SHA-256 hex digest of an ArrayBuffer (for file integrity verification)
+ */
+export async function computeSha256(buffer: ArrayBuffer): Promise<string> {
+  const hashBuffer = await window.crypto.subtle.digest('SHA-256', buffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Generates a Short Authentication String (SAS) / fingerprint from a key or session identifier
+ * Allows sender & receiver to verify session integrity out-of-band to prevent MITM attacks.
+ */
+export async function generateVerificationSas(identifier: string): Promise<string> {
+  const enc = new TextEncoder();
+  const hashBuf = await window.crypto.subtle.digest('SHA-256', enc.encode(identifier));
+  const bytes = new Uint8Array(hashBuf);
+  // Generate 6-digit numeric SAS + 3-word mnemonic
+  const num = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const sasCode = (num % 1000000).toString().padStart(6, '0');
+  return `${sasCode.slice(0, 3)} - ${sasCode.slice(3)}`;
+}

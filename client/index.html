@@ -1,16 +1,102 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322c55e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>DropBeam — Zero-Login Ephemeral File Transfer</title>
-    <meta name="description" content="Instant, encrypted peer-to-peer file transfer between mobile phones and public/college desktop computers. Zero login, zero persistence." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DirectTransfer — Zero-Login Ephemeral P2P File Transfer (Up to 10 GB Free)</title>
+    <meta name="description" content="Fast, end-to-end encrypted direct peer-to-peer file transfer & 100% offline PDF tools. Stream up to 10 GB directly between devices with verified AES-256-GCM encryption, zero logins, and zero server storage." />
+    <meta name="keywords" content="file transfer, send large files, 10gb file transfer, zero login file sharing, encrypted file sharing, p2p file transfer, webrtc file transfer, directtransfer, offline pdf tools" />
+    <meta name="theme-color" content="#f8fafc" id="theme-color-meta" />
+    <meta name="referrer" content="no-referrer" />
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('directtransfer-theme');
+          var theme = saved === 'dark' ? 'dark' : 'light';
+          var doc = document.documentElement;
+          var meta = document.getElementById('theme-color-meta');
+          if (theme === 'light') {
+            doc.setAttribute('data-theme', 'light');
+            doc.classList.remove('dark');
+            if (meta) meta.setAttribute('content', '#f8fafc');
+          } else {
+            doc.removeAttribute('data-theme');
+            doc.classList.add('dark');
+            if (meta) meta.setAttribute('content', '#05080f');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="canonical" href="https://directtransfer.in" />
+
+    <!-- Favicon & PWA Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://directtransfer.in" />
+    <meta property="og:title" content="DirectTransfer — Zero-Login Ephemeral P2P File Transfer" />
+    <meta property="og:description" content="Stream up to 10 GB directly between devices with verified AES-256-GCM encryption, zero server disk storage & 100% offline client-side PDF tools." />
+    <meta property="og:image" content="https://directtransfer.in/og-image.png" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://directtransfer.in" />
+    <meta name="twitter:title" content="DirectTransfer — Zero-Login Ephemeral P2P File Transfer" />
+    <meta name="twitter:description" content="Stream up to 10 GB directly between devices with verified AES-256-GCM encryption, zero server disk storage & 100% offline client-side PDF tools." />
+    <meta name="twitter:image" content="https://directtransfer.in/og-image.png" />
+
+    <!-- Google Fonts Preconnect -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- Structured Data: SoftwareApplication & FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "DirectTransfer",
+            "operatingSystem": "All (Web, Windows, macOS, Linux, iOS, Android)",
+            "applicationCategory": "UtilitiesApplication",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "description": "Zero-login ephemeral peer-to-peer file transfer engine streaming up to 10 GB with client-side AES-256-GCM encryption."
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does DirectTransfer store files on servers?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Files stream directly between devices peer-to-peer and are never persisted to server disks."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What is the maximum transfer file size?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "DirectTransfer allows transferring files and folders up to 10 GB completely free with no account required."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
-  <body class="bg-[#0a0f1d] text-slate-100 min-h-screen antialiased selection:bg-emerald-500 selection:text-black">
+  <body class="bg-bg-0 text-text-2 min-h-screen antialiased selection:bg-emerald-500 selection:text-black">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

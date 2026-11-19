@@ -1,4 +1,4 @@
-# DropBeam — Zero-Login Ephemeral File Transfer Web App
+# DirectTransfer — Zero-Login Ephemeral File Transfer Web App
 
 > **Instant, zero-login, end-to-end encrypted file transfers between mobile phones and public or college computers.**
 
@@ -8,7 +8,7 @@ Built for university environments, public libraries, and print shops where stude
 
 ## Architecture Overview
 
-DropBeam implements a resilient **Hybrid WebRTC + E2EE Socket Relay** architecture designed specifically for college Wi-Fi networks where strict symmetric NATs and firewalls frequently block peer-to-peer UDP traffic.
+DirectTransfer implements a resilient **Hybrid WebRTC + E2EE Socket Relay** architecture designed specifically for college Wi-Fi networks where strict symmetric NATs and firewalls frequently block peer-to-peer UDP traffic.
 
 ```
                           ┌────────────────────────────────┐
@@ -57,7 +57,7 @@ DropBeam implements a resilient **Hybrid WebRTC + E2EE Socket Relay** architectu
 
 ### 3. College Network Resilience & Automatic Downgrade
 - Tries primary direct WebRTC DataChannel via Google STUN servers (`stun:stun.l.google.com:19302`).
-- If WebRTC ICE negotiation does not connect within **3.5 seconds** (typical under strict university campus firewalls/symmetric NATs), DropBeam seamlessly and automatically downgrades to the E2EE Socket Relay without user intervention.
+- If WebRTC ICE negotiation does not connect within **3.5 seconds** (typical under strict university campus firewalls/symmetric NATs), DirectTransfer seamlessly and automatically downgrades to the E2EE Socket Relay without user intervention.
 
 ### 4. Backpressure Flow Control
 - **WebRTC Path:** Monitored via `bufferedAmountLowThreshold` (256 KB) and `onbufferedamountlow` to stream files safely without memory leaks on mobile browsers.
@@ -74,7 +74,7 @@ DropBeam implements a resilient **Hybrid WebRTC + E2EE Socket Relay** architectu
 ## Directory Structure
 
 ```text
-dropbeam/
+directtransfer/
 ├── package.json              # Root build, dev & verification scripts
 ├── server/
 │   ├── package.json
@@ -99,9 +99,7 @@ dropbeam/
         │   ├── SenderView.tsx    # Drag-drop zone, QR + OTP display, progress UI
         │   ├── ReceiverView.tsx        # 6-character OTP input boxes, progress, ZIP bundling
         │   ├── StatusBadge.tsx         # Connection mode (P2P vs Relay) & 10m TTL timer
-        │   ├── ChatPanel.tsx           # Ephemeral E2EE real-time chat with print snippets
-        │   ├── NoteDropComposer.tsx    # Secret Inbox Note composer (D1234D)
-        │   └── AdminVaultDashboard.tsx # Hidden Admin Vault inbox management (Y1234Y)
+        │   └── ChatPanel.tsx           # Ephemeral E2EE real-time chat with print snippets
         ├── lib/
         │   ├── crypto.ts               # Web Crypto API (AES-GCM encrypt/decrypt & ECDH)
         │   ├── transferEngine.ts       # Hybrid WebRTC DataChannel + Socket Relay state machine
@@ -111,11 +109,9 @@ dropbeam/
 
 ---
 
-## Secret Admin Codes & Features
+## Ephemeral Communication Features
 
-- **Direct Text Beam (No files needed):** Users can start a communication-only session to beam URLs, roll numbers, or print instructions in real time.
-- **Inbox Note Drop Code (`D1234D`):** Entering `D1234D` in the code boxes allows any user to drop a persistent plain-text note directly into the admin inbox.
-- **Hidden Admin Vault (`Y1234Y`):** Entering `Y1234Y` in the code boxes opens the secret Admin Vault Dashboard to review, copy, and manage all dropped messages. No login buttons or settings links exist on the public UI.
+- **Direct Text Beam (Zero files needed):** Users can start a communication-only session to beam URLs, roll numbers, or print instructions in real time with client-side encryption and zero disk storage.
 
 ---
 
@@ -123,9 +119,9 @@ dropbeam/
 
 ### Option A: Deploy to Render (Recommended Free/Easy)
 
-1. Fork or push this repository to your GitHub account: `https://github.com/Dipeshgkp/DropBeam`.
+1. Fork or push this repository to your GitHub account: `https://github.com/Dipeshgkp/DirectTransfer`.
 2. Log in to [Render Dashboard](https://dashboard.render.com/) and click **New +** -> **Web Service**.
-3. Select your `DropBeam` GitHub repository.
+3. Select your `DirectTransfer` GitHub repository.
 4. Configure the settings:
    - **Environment:** `Node`
    - **Branch:** `main`
@@ -136,11 +132,11 @@ dropbeam/
 ### Option B: Deploy to Railway
 
 1. Go to [Railway.app](https://railway.app/) and click **New Project** -> **Deploy from GitHub repo**.
-2. Select `Dipeshgkp/DropBeam`.
+2. Select `Dipeshgkp/DirectTransfer`.
 3. Railway automatically detects the root `Dockerfile` or Node environment:
    - Build: `npm run build`
    - Start: `npm start`
-4. In **Settings**, generate a public domain (e.g. `dropbeam-production.up.railway.app`).
+4. In **Settings**, generate a public domain (e.g. `directtransfer-production.up.railway.app`).
 
 ### Option C: Deploy with Docker
 
@@ -148,10 +144,10 @@ You can run the multi-stage production Docker container anywhere:
 
 ```bash
 # Build the Docker image
-docker build -t dropbeam .
+docker build -t directtransfer .
 
 # Run the container on port 3001
-docker run -d -p 3001:3001 --name dropbeam dropbeam
+docker run -d -p 3001:3001 --name directtransfer directtransfer
 ```
 Access at `http://localhost:3001`.
 
@@ -179,6 +175,6 @@ npm run dev:client   # In terminal 2 (Port 5173 with proxy to 3001)
 
 ### 4. Run Automated Verification Tests
 ```bash
-npm test            # Tests P2P / Relay transfer & chat
-npm run test:vault  # Tests Secret Drop (D1234D) & Admin Vault (Y1234Y)
+npm test              # Tests P2P / Relay transfer & chat
+npm run test:security # Tests 23 comprehensive security controls
 ```

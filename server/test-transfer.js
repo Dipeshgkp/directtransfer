@@ -3,13 +3,13 @@ import { io } from '../client/node_modules/socket.io-client/build/esm/index.js';
 const SERVER_URL = 'http://localhost:3001';
 
 async function runTests() {
-  console.log('--- Starting DropBeam Automated Verification Suite ---');
+  console.log('--- Starting DirectTransfer Automated Verification Suite ---');
 
   // Test 1: Health check
   console.log('[Test 1] Checking server health...');
   const healthRes = await fetch(`${SERVER_URL}/health`).then((r) => r.json());
-  if (healthRes.status !== 'healthy') throw new Error('Health check failed');
-  console.log('✓ Health check passed:', healthRes.stats);
+  if (healthRes.status !== 'ok') throw new Error('Health check failed');
+  console.log('✓ Health check passed:', healthRes.status);
 
   // Test 2: Room Creation & OTP format
   console.log('[Test 2] Creating ephemeral room via Socket.io...');
@@ -129,7 +129,8 @@ async function runTests() {
 
   await new Promise((r) => setTimeout(r, 100));
   const postStats = await fetch(`${SERVER_URL}/health`).then((r) => r.json());
-  console.log('✓ Active rooms status confirmed:', postStats.stats.activeRooms);
+  if (postStats.status !== 'ok') throw new Error('Health check post-transfer failed');
+  console.log('✓ Teardown verified, minimal public /health returns:', postStats.status);
 
   senderSocket.disconnect();
   receiverSocket.disconnect();

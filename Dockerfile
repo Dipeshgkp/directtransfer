@@ -41,5 +41,5 @@ COPY --from=builder /app/client/dist ./client/dist
 # Expose default port
 EXPOSE 3001
 
-# Start DropBeam server
+# Start DirectTransfer server
 CMD ["node", "server/dist/index.js"]

@@ -5,6 +5,7 @@ import { ReceivedFile } from '../types.js';
  * Robust Filename Sanitizer:
  * - Strips directory traversal (../, ..\)
  * - Strips null bytes and control characters
+ * - Strips Unicode bidi overrides (RLO \u202E, etc.)
  * - Strips invalid filesystem characters: <>:"/\|?*
  * - Prevents Windows reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
  * - Limits length to 255 characters
@@ -12,11 +13,15 @@ import { ReceivedFile } from '../types.js';
  */
 export function sanitizeFilename(rawName: string): string {
   if (!rawName || typeof rawName !== 'string') {
-    return `dropbeam_file_${Date.now()}`;
+    return `directtransfer_file_${Date.now()}`;
   }
 
   // Remove leading/trailing whitespace
   let name = rawName.trim();
+
+  // Strip Unicode bidirectional overrides (RLO, LRO, etc.) used to disguise extensions
+  // \u202A (LRE), \u202B (RLE), \u202C (PDF), \u202D (LRO), \u202E (RLO), \u2066-\u2069 (directional isolates)
+  name = name.replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
 
   // Strip path traversal and absolute path prefixes
   name = name.replace(/^([a-zA-Z]:|[\\/])+/g, '');
@@ -49,7 +54,75 @@ export function sanitizeFilename(rawName: string): string {
     }
   }
 
-  return name.trim() || `dropbeam_file_${Date.now()}`;
+  return name.trim() || `directtransfer_file_${Date.now()}`;
+}
+
+export interface FileSafetyReport {
+  isDangerous: boolean;
+  isExecutable: boolean;
+  hasDoubleExtension: boolean;
+  reason?: string;
+  sanitizedName: string;
+}
+
+const EXECUTABLE_EXTENSIONS = new Set([
+  'exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'vbe', 'scr',
+  'com', 'pif', 'application', 'gadget', 'msp', 'hta', 'cpl',
+  'msc', 'jar', 'apk', 'dmg', 'pkg', 'deb', 'rpm', 'appimage',
+  'sh', 'bash', 'zsh', 'command',
+]);
+
+const DOCUMENT_EXTENSIONS = new Set([
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp3', 'mp4',
+  'zip', 'rar', '7z', 'tar', 'gz', 'txt', 'csv',
+]);
+
+/**
+ * Validates file safety for receiver:
+ * - Flags dangerous script/executable extensions
+ * - Detects deceptive double extensions (e.g. invoice.pdf.exe)
+ */
+export function checkFileSafety(filename: string): FileSafetyReport {
+  const sanitized = sanitizeFilename(filename);
+  const parts = sanitized.toLowerCase().split('.').filter(Boolean);
+
+  if (parts.length <= 1) {
+    return {
+      isDangerous: false,
+      isExecutable: false,
+      hasDoubleExtension: false,
+      sanitizedName: sanitized,
+    };
+  }
+
+  const finalExt = parts[parts.length - 1];
+  const isExecutable = EXECUTABLE_EXTENSIONS.has(finalExt);
+
+  // Check for double extension where previous part looks like a document/image (e.g. photo.jpg.exe)
+  let hasDoubleExtension = false;
+  if (parts.length >= 3 && isExecutable) {
+    const secondLastExt = parts[parts.length - 2];
+    if (DOCUMENT_EXTENSIONS.has(secondLastExt)) {
+      hasDoubleExtension = true;
+    }
+  }
+
+  const isDangerous = isExecutable || hasDoubleExtension;
+  let reason: string | undefined;
+  if (hasDoubleExtension) {
+    reason = `Deceptive double extension detected (.${parts[parts.length - 2]}.${finalExt}). High security risk.`;
+  } else if (isExecutable) {
+    reason = `Executable/script format (.${finalExt}). May execute code on your device.`;
+  }
+
+  return {
+    isDangerous,
+    isExecutable,
+    hasDoubleExtension,
+    reason,
+    sanitizedName: sanitized,
+  };
 }
 
 /**
@@ -111,20 +184,23 @@ export async function bundleFilesAsZip(
   const nameCounts: Record<string, number> = {};
 
   for (const file of files) {
-    let name = sanitizeFilename(file.name);
-    if (nameCounts[name]) {
-      nameCounts[name]++;
-      const extIndex = name.lastIndexOf('.');
+    let zipPath = file.relativePath
+      ? file.relativePath.replace(/^[/\\]+/, '').replace(/\.\.[/\\]/g, '')
+      : sanitizeFilename(file.name);
+
+    if (nameCounts[zipPath]) {
+      nameCounts[zipPath]++;
+      const extIndex = zipPath.lastIndexOf('.');
       if (extIndex !== -1) {
-        name = `${name.slice(0, extIndex)} (${nameCounts[name]})${name.slice(extIndex)}`;
+        zipPath = `${zipPath.slice(0, extIndex)} (${nameCounts[zipPath]})${zipPath.slice(extIndex)}`;
       } else {
-        name = `${name} (${nameCounts[name]})`;
+        zipPath = `${zipPath} (${nameCounts[zipPath]})`;
       }
     } else {
-      nameCounts[name] = 1;
+      nameCounts[zipPath] = 1;
     }
 
-    zip.file(name, file.blob);
+    zip.file(zipPath, file.blob);
   }
 
   return zip.generateAsync({

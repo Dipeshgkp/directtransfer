@@ -2,6 +2,13 @@ export interface FileMetaSummary {
   name: string;
   size: number;
   type: string;
+  relativePath?: string;
+}
+
+export interface PasswordProtectionMeta {
+  salt: string;
+  iv: string;
+  encryptedKey: string;
 }
 
 export interface EphemeralRoom {
@@ -17,6 +24,11 @@ export interface EphemeralRoom {
   status: 'waiting' | 'connected' | 'transferring' | 'completed' | 'expired';
   transportMode: 'unknown' | 'p2p' | 'relay';
   chatMessages?: any[];
+  isPasswordProtected?: boolean;
+  passwordMeta?: PasswordProtectionMeta;
+  selfDestruct?: boolean;
+  failedAttempts?: number;
+  relayedBytes?: number;
 }
 
 export interface JoinRoomPayload {
@@ -32,6 +44,11 @@ export interface JoinRoomResponse {
   senderPublicKey?: string;
   expiresAt?: number;
   chatMessages?: any[];
+  isPasswordProtected?: boolean;
+  passwordMeta?: PasswordProtectionMeta;
+  selfDestruct?: boolean;
+  failedAttempts?: number;
+  relayedBytes?: number;
 }
 
 export interface CreateRoomResponse {

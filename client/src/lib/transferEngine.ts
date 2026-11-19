@@ -31,6 +31,7 @@ export interface TransferEngineOptions {
   onFileComplete?: (file: ReceivedFile) => void;
   onAllTransfersComplete?: (files: ReceivedFile[]) => void;
   onChatMessage?: (msg: ChatMessage) => void;
+  onStorageMode?: (mode: 'opfs' | 'memory') => void;
   onError?: (err: string) => void;
 }
 
@@ -38,17 +39,43 @@ const RTC_CHUNK_SIZE = 64 * 1024; // 64 KB for DataChannels
 const RELAY_CHUNK_SIZE = 128 * 1024; // 128 KB for High-Speed Relay
 const PIPELINE_CONCURRENCY = 8; // 8 chunks in-flight simultaneously (1 MB window)
 const BUFFER_THRESHOLD = 256 * 1024; // 256 KB backpressure threshold
-const WEBRTC_TIMEOUT_MS = 3500; // 3.5s ICE connection fallback threshold
+const WEBRTC_TIMEOUT_MS = 5000; // 5.0s ICE connection fallback threshold
 
-const RTC_CONFIG: RTCConfiguration = {
+export const DEFAULT_RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun3.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
+    {
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
   ],
 };
+
+let cachedRtcConfig: RTCConfiguration = DEFAULT_RTC_CONFIG;
+
+export async function getRtcConfig(): Promise<RTCConfiguration> {
+  try {
+    const res = await fetch('/api/ice-servers');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+        cachedRtcConfig = { iceServers: data.iceServers };
+      }
+    }
+  } catch {
+    // fallback to DEFAULT_RTC_CONFIG
+  }
+  return cachedRtcConfig;
+}
 
 export class TransferEngine {
   private socket: Socket;
@@ -71,6 +98,9 @@ export class TransferEngine {
   private remoteFilesMeta: FileMetadata[] = [];
   // fileIndex -> (chunkIndex -> ArrayBuffer)
   private receivedFileChunks: Map<number, Map<number, ArrayBuffer>> = new Map();
+  private fileReceivedBytes: Map<number, number> = new Map();
+  public static readonly MAX_FILE_COUNT = 500;
+  public static readonly MAX_TOTAL_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
   private opfsStorage: OpfsStorage = new OpfsStorage();
   private useOpfs = false;
   private receivedFiles: ReceivedFile[] = [];
@@ -95,6 +125,7 @@ export class TransferEngine {
   private onFileComplete?: (file: ReceivedFile) => void;
   private onAllTransfersComplete?: (files: ReceivedFile[]) => void;
   private onChatMessage?: (msg: ChatMessage) => void;
+  private onStorageMode?: (mode: 'opfs' | 'memory') => void;
   private onError?: (err: string) => void;
 
   constructor(options: TransferEngineOptions) {
@@ -109,6 +140,7 @@ export class TransferEngine {
     this.onFileComplete = options.onFileComplete;
     this.onAllTransfersComplete = options.onAllTransfersComplete;
     this.onChatMessage = options.onChatMessage;
+    this.onStorageMode = options.onStorageMode;
     this.onError = options.onError;
 
     this.setupSignalingListeners();
@@ -217,8 +249,17 @@ export class TransferEngine {
     // 4. Socket Relay Transfer Listeners (Receiver side)
     this.socket.on('relay-meta', async (data: { files: FileMetadata[] }) => {
       if (!this.isSender) {
+        if (data.files.length > TransferEngine.MAX_FILE_COUNT) {
+          this.onError?.(`Security alert: file count (${data.files.length}) exceeds 500 limit.`);
+          return;
+        }
+        const total = data.files.reduce((acc, f) => acc + f.size, 0);
+        if (total > TransferEngine.MAX_TOTAL_BYTES) {
+          this.onError?.('Security alert: transfer exceeds 10 GB limit.');
+          return;
+        }
         this.remoteFilesMeta = data.files;
-        this.totalTransferBytes = data.files.reduce((acc, f) => acc + f.size, 0);
+        this.totalTransferBytes = total;
         this.transferredBytes = 0;
         this.transferStartTime = Date.now();
         this.updateStatus('transferring', 'relay');
@@ -276,6 +317,31 @@ export class TransferEngine {
         timestamp: data.timestamp,
       });
     });
+
+    // 6. Transfer cancelled by peer or destroyed by security limits
+    this.socket.on('transfer-cancelled', (data: { reason?: string }) => {
+      this.isTransferring = false;
+      this.clearIceTimeout();
+      this.destroy();
+      this.updateStatus('error', this.mode);
+      this.onError?.(data?.reason || 'Transfer was cancelled by peer');
+    });
+
+    this.socket.on('transfer-error', (data: { error?: string }) => {
+      this.isTransferring = false;
+      this.clearIceTimeout();
+      this.destroy();
+      this.updateStatus('error', this.mode);
+      this.onError?.(data?.error || 'Relay transfer limit reached');
+    });
+
+    this.socket.on('room-destroyed', (data: { reason?: string }) => {
+      this.isTransferring = false;
+      this.clearIceTimeout();
+      this.destroy();
+      this.updateStatus('error', this.mode);
+      this.onError?.(data?.reason || 'Room was destroyed for security');
+    });
   }
 
   private async applyOffer(sdp: RTCSessionDescriptionInit): Promise<void> {
@@ -312,7 +378,8 @@ export class TransferEngine {
     this.updateStatus('connecting', 'unknown');
 
     try {
-      this.peerConnection = new RTCPeerConnection(RTC_CONFIG);
+      const rtcConfig = await getRtcConfig();
+      this.peerConnection = new RTCPeerConnection(rtcConfig);
 
       this.peerConnection.onicecandidate = (event) => {
         if (event.candidate) {
@@ -334,7 +401,7 @@ export class TransferEngine {
       };
 
       if (this.isSender) {
-        this.dataChannel = this.peerConnection.createDataChannel('dropbeam-transfer', {
+        this.dataChannel = this.peerConnection.createDataChannel('directtransfer-transfer', {
           ordered: true,
         });
         this.dataChannel.binaryType = 'arraybuffer';
@@ -393,7 +460,11 @@ export class TransferEngine {
       this.peerConnection = null;
     }
 
-    this.socket.emit('switch-to-relay', { roomId: this.roomId, reason });
+    this.socket.emit('switch-to-relay', {
+      roomId: this.roomId,
+      reason,
+      declaredBytes: this.totalTransferBytes,
+    });
     this.updateStatus('connected', 'relay');
 
     if (this.isSender && !this.isTransferring) {
@@ -427,8 +498,17 @@ export class TransferEngine {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'META') {
+            if (msg.files.length > TransferEngine.MAX_FILE_COUNT) {
+              this.onError?.(`Security alert: file count (${msg.files.length}) exceeds 500 limit.`);
+              return;
+            }
+            const total = msg.files.reduce((a: number, b: FileMetadata) => a + b.size, 0);
+            if (total > TransferEngine.MAX_TOTAL_BYTES) {
+              this.onError?.('Security alert: transfer exceeds 10 GB limit.');
+              return;
+            }
             this.remoteFilesMeta = msg.files;
-            this.totalTransferBytes = msg.files.reduce((a: number, b: FileMetadata) => a + b.size, 0);
+            this.totalTransferBytes = total;
             this.transferredBytes = 0;
             this.transferStartTime = Date.now();
             this.updateStatus('transferring', 'p2p');
@@ -622,12 +702,17 @@ export class TransferEngine {
       const available = await OpfsStorage.checkAvailable();
       if (available) {
         this.useOpfs = true;
+        this.onStorageMode?.('opfs');
         for (let i = 0; i < files.length; i++) {
           await this.opfsStorage.initFile(i);
         }
+      } else {
+        this.useOpfs = false;
+        this.onStorageMode?.('memory');
       }
     } catch {
       this.useOpfs = false;
+      this.onStorageMode?.('memory');
     }
   }
 
@@ -662,6 +747,19 @@ export class TransferEngine {
     const chunkSize = this.mode === 'p2p' ? RTC_CHUNK_SIZE : RELAY_CHUNK_SIZE;
     const chunkOffset = chunkIndex * chunkSize;
 
+    // S6 Item 3: Validate received bytes against declared size; abort on mismatch/overflow
+    const fileMeta = this.remoteFilesMeta[fileIndex];
+    if (fileMeta) {
+      const prevBytes = this.fileReceivedBytes.get(fileIndex) || 0;
+      const nextBytes = prevBytes + decryptedBuffer.byteLength;
+      if (nextBytes > fileMeta.size + chunkSize) {
+        this.destroy();
+        this.onError?.(`Security alert: received data for ${fileMeta.name} (${nextBytes} bytes) exceeds declared size (${fileMeta.size} bytes). Transfer aborted.`);
+        return;
+      }
+      this.fileReceivedBytes.set(fileIndex, nextBytes);
+    }
+
     if (this.useOpfs) {
       const written = await this.opfsStorage.writeChunk(fileIndex, chunkOffset, decryptedBuffer);
       if (!written) {
@@ -678,7 +776,6 @@ export class TransferEngine {
     }
 
     this.transferredBytes += decryptedBuffer.byteLength;
-    const fileMeta = this.remoteFilesMeta[fileIndex];
     const fileName = fileMeta ? fileMeta.name : `File ${fileIndex + 1}`;
     this.reportProgress(fileIndex, fileName);
   }
@@ -724,6 +821,7 @@ export class TransferEngine {
         type: meta.type,
         blob,
         downloadUrl,
+        relativePath: meta.relativePath,
       };
 
       this.receivedFiles.push(receivedFile);
@@ -817,6 +915,18 @@ export class TransferEngine {
     });
 
     return msg;
+  }
+
+  public cancelTransfer(reason?: string): void {
+    this.isTransferring = false;
+    this.clearIceTimeout();
+    this.socket.emit('cancel-transfer', {
+      roomId: this.roomId,
+      reason: reason || 'Transfer cancelled by user',
+    });
+    this.destroy();
+    this.updateStatus('error', this.mode);
+    this.onError?.(reason || 'Transfer was cancelled');
   }
 
   public destroy(): void {

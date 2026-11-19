@@ -38,3 +38,6 @@ Thumbs.db
 # Ephemeral runtime data
 server/data/*.json
 !server/data/.gitkeep
+
+# Exclude legacy unreadable entry
+client/src/components/UseCasesSection.tsx

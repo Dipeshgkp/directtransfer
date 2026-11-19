@@ -1,0 +1,21 @@
+{
+  "name": "DirectTransfer",
+  "short_name": "DirectTransfer",
+  "description": "Zero-login ephemeral peer-to-peer file transfer engine and 100% offline PDF tools",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#10b981",
+  "background_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

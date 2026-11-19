@@ -117,14 +117,14 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       {expiresAt && status !== 'completed' && status !== 'expired' && (
         <div className={`flex items-center gap-1.5 text-xs font-mono px-2.5 py-1 rounded-lg border ${
           status === 'transferring'
-            ? 'bg-cyan-950/40 border-cyan-800/50 text-cyan-300'
+            ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
             : secondsRemaining < 120
-              ? 'bg-rose-950/40 border-rose-800/50 text-rose-300 animate-pulse'
-              : 'bg-slate-800/50 border-slate-700/60 text-slate-300'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-400 animate-pulse'
+              : 'bg-surface-raised border-border-strong text-text-2'
         }`}>
-          <Clock className={`w-3.5 h-3.5 ${status === 'transferring' ? 'text-cyan-400' : 'text-slate-400'}`} />
+          <Clock className={`w-3.5 h-3.5 shrink-0 ${status === 'transferring' ? 'text-cyan-400' : 'text-text-3'}`} />
           <span>{status === 'transferring' ? 'Active Beam:' : 'Room TTL:'}</span>
-          <span className="font-semibold text-white tracking-wider">
+          <span className="font-semibold text-text-1 tracking-wider">
             {status === 'transferring' && secondsRemaining <= 0 ? 'Streaming...' : timeLeft}
           </span>
         </div>

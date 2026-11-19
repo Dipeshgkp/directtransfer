@@ -54,7 +54,7 @@ async function testCrypto() {
   );
 
   // 5. Test Encrypt with senderDerivedKey and Decrypt with receiverDerivedKey
-  const originalData = Buffer.from('Hello DropBeam World! This is a test file contents.');
+  const originalData = Buffer.from('Hello DirectTransfer World! This is a test file contents.');
   const iv = crypto.getRandomValues(new Uint8Array(12));
 
   const ciphertext = await crypto.subtle.encrypt(

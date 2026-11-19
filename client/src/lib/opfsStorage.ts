@@ -35,7 +35,7 @@ export class OpfsStorage {
   public async initFile(fileIndex: number): Promise<boolean> {
     try {
       const root = await navigator.storage.getDirectory();
-      const safeName = `dropbeam_stream_${fileIndex}_${Date.now()}.bin`;
+      const safeName = `directtransfer_stream_${fileIndex}_${Date.now()}.bin`;
       const fileHandle = await root.getFileHandle(safeName, { create: true });
       const writable = await fileHandle.createWritable({ keepExistingData: true });
       this.handles.set(fileIndex, fileHandle);

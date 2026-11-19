@@ -2,24 +2,288 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --header-height: 64px;
+
+  /* Surfaces */
+  --bg-0: #05080f;
+  --bg-1: #0a0f1a;
+  --surface: rgba(13, 20, 36, 0.80);
+  --surface-raised: rgba(17, 26, 46, 0.85);
+  --surface-overlay: rgba(10, 15, 26, 0.95);
+
+  /* Hairline Borders */
+  --border-subtle: rgba(148, 163, 184, 0.10);
+  --border-strong: rgba(148, 163, 184, 0.18);
+  --border-glow-emerald: rgba(16, 185, 129, 0.35);
+  --border-glow-cyan: rgba(6, 182, 212, 0.35);
+  --card-border: rgba(148, 163, 184, 0.22);
+  --card-border-hover: #10b981;
+  --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
+  --card-shadow-hover: 0 10px 28px -4px rgba(16, 185, 129, 0.22);
+
+  /* Accessible Typography (WCAG AA compliant against surfaces) */
+  --text-1: #f8fafc; /* Primary headings & labels */
+  --text-2: #cbd5e1; /* Body readable text */
+  --text-3: #94a3b8; /* Secondary captions & metadata */
+  --text-muted: #64748b; /* Inactive icons & subtle hints */
+
+  /* Radii scale: 10 / 14 / 20 / 28px */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+
+  /* Shadows: 3 elevation levels with 1px inset top highlight */
+  --shadow-sm: 0 2px 8px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-lg: 0 20px 48px -8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+  /* Motion: Apple / Linear curve */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-hover: 120ms;
+  --duration-state: 220ms;
+  --duration-enter: 400ms;
+}
+
+[data-theme='light'] {
+  --bg-0: #f8fafc;
+  --bg-1: #f1f5f9;
+  --surface: rgba(255, 255, 255, 0.90);
+  --surface-raised: rgba(241, 245, 249, 0.95);
+  --surface-overlay: rgba(255, 255, 255, 0.98);
+
+  --border-subtle: rgba(100, 116, 139, 0.16);
+  --border-strong: rgba(100, 116, 139, 0.28);
+  --border-glow-emerald: rgba(16, 185, 129, 0.35);
+  --border-glow-cyan: rgba(6, 182, 212, 0.35);
+  --card-border: rgba(15, 23, 42, 0.14);
+  --card-border-hover: #10b981;
+  --card-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.08);
+  --card-shadow-hover: 0 10px 28px -4px rgba(16, 185, 129, 0.25);
+
+  --text-1: #0f172a;
+  --text-2: #334155;
+  --text-3: #64748b;
+  --text-muted: #94a3b8;
+
+  --shadow-sm: 0 2px 8px -2px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-lg: 0 20px 48px -8px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1.0);
+}
+
 @layer base {
+  html, body {
+    overflow-x: hidden;
+    width: 100%;
+  }
+
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-0);
+    color: var(--text-2);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100dvh;
+    touch-action: manipulation;
+  }
+
+  /* Accessible focus ring */
+  *:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
   }
 }
 
-/* Custom scrollbar for file previews */
+/* Subtle dot matrix background */
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 60%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 60%, transparent 100%);
+}
+
+/* 1px Hairline Gradient Border Glass Card */
+.glass-panel:not(.absolute):not(.\!absolute):not(.fixed) {
+  position: relative;
+}
+
+.glass-panel {
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+}
+
+.glass-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.glass-panel-raised:not(.absolute):not(.\!absolute):not(.fixed) {
+  position: relative;
+}
+
+.glass-panel-raised {
+  background: var(--surface-raised);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.glass-panel-raised::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Distinct, high-contrast tool cards in both light and dark themes */
+.tool-card {
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  transition: all 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tool-card:hover {
+  border-color: var(--card-border-hover);
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Slow breathing glow animation for idle dropzone */
+@keyframes dropzoneBreathing {
+  0%, 100% {
+    box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.15), inset 0 0 15px -5px rgba(16, 185, 129, 0.05);
+  }
+  50% {
+    box-shadow: 0 0 35px -2px rgba(16, 185, 129, 0.25), inset 0 0 25px -2px rgba(16, 185, 129, 0.10);
+  }
+}
+
+.animate-breathing-glow {
+  animation: dropzoneBreathing 6s ease-in-out infinite;
+}
+
+/* Conic gradient rotating border for active drag-over */
+@keyframes conicSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-conic-spin {
+  animation: conicSpin 3s linear infinite;
+}
+
+/* Slow pro button sheen sweep every 6s */
+@keyframes sheenSweep {
+  0% { transform: translateX(-150%); }
+  30%, 100% { transform: translateX(250%); }
+}
+
+.animate-sheen-sweep {
+  animation: sheenSweep 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Shimmer on progress bar leading edge */
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 2s linear infinite;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-breathing-glow,
+  .animate-conic-spin,
+  .animate-sheen-sweep,
+  .animate-progress-shimmer {
+    animation: none !important;
+  }
+}
+
+/* Custom scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
+  height: 5px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
-  border-radius: 8px;
+  background: rgba(10, 15, 26, 0.4);
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.8);
-  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(71, 85, 105, 1);
+  background: rgba(148, 163, 184, 0.35);
+}
+
+/* Fluid Layout & Container (Item 1 & 2) */
+.container-wide {
+  width: 100%;
+  max-width: 1680px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 72px);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(24px, 4vw, 80px);
+  align-items: center;
+  min-height: calc(100dvh - var(--header-height));
+  padding-block: clamp(20px, 3vh, 48px);
+}
+
+@media (min-width: 1024px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+/* Fluid Responsive Typography (Item 4) */
+.fluid-h1 {
+  font-size: clamp(2rem, 1.2rem + 3vw, 4rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.fluid-h2 {
+  font-size: clamp(1.5rem, 1rem + 1.8vw, 2.5rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.fluid-body {
+  font-size: clamp(0.95rem, 0.9rem + 0.25vw, 1.125rem);
+  line-height: 1.6;
 }

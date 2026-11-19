@@ -1,16 +1,19 @@
 {
-  "name": "dropbeam-workspace",
+  "name": "directtransfer-workspace",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "build:server": "npm --prefix server run build",
     "build:client": "npm --prefix client run build",
-    "build": "npm run build:client && npm run build:server",
+    "build:sitemap": "node scripts/generate-sitemap.js",
+    "build": "npm run build:sitemap && npm run build:client && npm run build:server",
     "start": "node server/dist/index.js",
     "postinstall": "npm --prefix client install && npm --prefix server install",
     "test": "node server/test-transfer.js",
-    "test:vault": "node server/test-admin-vault.js"
+    "test:security": "node server/test-security.js",
+    "test:tools": "node server/test-pdf-tools.js"
   }
 }

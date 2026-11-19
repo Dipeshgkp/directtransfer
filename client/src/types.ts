@@ -16,6 +16,7 @@ export interface FileMetadata {
   size: number;
   type: string;
   lastModified: number;
+  relativePath?: string;
 }
 
 export interface TransferProgress {
@@ -35,6 +36,7 @@ export interface ReceivedFile {
   type: string;
   blob: Blob;
   downloadUrl: string;
+  relativePath?: string;
 }
 
 export interface SignalingMessage {

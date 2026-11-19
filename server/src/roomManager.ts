@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Server } from 'socket.io';
-import { EphemeralRoom, FileMetaSummary } from './types.js';
+import { EphemeralRoom, FileMetaSummary, PasswordProtectionMeta } from './types.js';
 
 export class RoomManager {
   private roomsByOtp: Map<string, EphemeralRoom> = new Map();
@@ -9,8 +9,26 @@ export class RoomManager {
   private io?: Server;
   private cleanupTimer: NodeJS.Timeout;
 
+  public totalRoomsCreated: number = 0;
+  public totalTransfersCompleted: number = 0;
+  public totalBytesRelayed: number = 0;
+  public readonly startTime: number = Date.now();
+
   public static readonly TTL_MS = 15 * 60 * 1000; // 15 minutes base TTL
   public static readonly MAX_SESSION_MS = 120 * 60 * 1000; // 2 hours max lifetime for large beams (10GB)
+
+  // S1 Item 3: Per-room failed attempt limit (destroys room after 5 failed attempts from any IP)
+  public static readonly MAX_ROOM_FAILED_ATTEMPTS = 5;
+
+  // S4 Item 4: Relay limits to protect server memory from exhaustion
+  public static readonly MAX_RELAY_TRANSFER_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB max file size on relay (vs 10 GB P2P)
+  public static readonly MAX_ROOM_RELAY_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB total relayed bytes per room
+  public static readonly MAX_GLOBAL_RELAY_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB global active relay buffer
+  public static readonly MAX_CONCURRENT_RELAYS = 10; // Max 10 simultaneous rooms using relay
+
+  private activeRelayRooms: Set<string> = new Set();
+  private roomRelayedBytes: Map<string, number> = new Map();
+  private currentActiveRelayBytes: number = 0;
 
   constructor() {
     // Run cleanup interval every 30 seconds to purge expired rooms
@@ -46,7 +64,12 @@ export class RoomManager {
   public createRoom(
     senderSocketId: string,
     senderPublicKey?: string,
-    filesMeta?: FileMetaSummary[]
+    filesMeta?: FileMetaSummary[],
+    options?: {
+      isPasswordProtected?: boolean;
+      passwordMeta?: PasswordProtectionMeta;
+      selfDestruct?: boolean;
+    }
   ): EphemeralRoom {
     // Clean up any existing room owned by this socket first
     this.handleSocketDisconnect(senderSocketId);
@@ -66,11 +89,15 @@ export class RoomManager {
       status: 'waiting',
       transportMode: 'unknown',
       chatMessages: [],
+      isPasswordProtected: options?.isPasswordProtected,
+      passwordMeta: options?.passwordMeta,
+      selfDestruct: options?.selfDestruct,
     };
 
     this.roomsById.set(roomId, room);
     this.roomsByOtp.set(otp, room);
     this.socketToRoom.set(senderSocketId, roomId);
+    this.totalRoomsCreated++;
 
     return room;
   }
@@ -184,9 +211,78 @@ export class RoomManager {
   }
 
   /**
+   * S1 Item 3: Records a failed authentication/password attempt against a specific room.
+   * Destroys the room immediately after 5 failed attempts from any IP.
+   */
+  public recordFailedAttempt(roomId: string): { destroyed: boolean; remainingAttempts: number } {
+    const room = this.roomsById.get(roomId);
+    if (!room) return { destroyed: false, remainingAttempts: 0 };
+    room.failedAttempts = (room.failedAttempts || 0) + 1;
+    const remaining = Math.max(0, RoomManager.MAX_ROOM_FAILED_ATTEMPTS - room.failedAttempts);
+    if (room.failedAttempts >= RoomManager.MAX_ROOM_FAILED_ATTEMPTS) {
+      this.destroyRoom(room.roomId, 'cancelled');
+      return { destroyed: true, remainingAttempts: 0 };
+    }
+    return { destroyed: false, remainingAttempts: remaining };
+  }
+
+  /**
+   * S4 Item 4: Validates if a room can switch to or use the WebSocket RAM relay fallback
+   */
+  public canStartRelay(roomId: string, declaredBytes?: number): { allowed: boolean; error?: string } {
+    const room = this.roomsById.get(roomId);
+    if (!room) return { allowed: false, error: 'Room not found.' };
+
+    if (declaredBytes && declaredBytes > RoomManager.MAX_RELAY_TRANSFER_BYTES) {
+      return {
+        allowed: false,
+        error: `Relay transfer limit exceeded: WebSocket RAM relay is capped at 1 GB to protect server memory (P2P direct transfer supports up to 10 GB). Please transfer directly via WebRTC P2P.`,
+      };
+    }
+
+    if (!this.activeRelayRooms.has(roomId) && this.activeRelayRooms.size >= RoomManager.MAX_CONCURRENT_RELAYS) {
+      return {
+        allowed: false,
+        error: `Server relay capacity reached (max 10 concurrent active relays). Please use direct WebRTC P2P transfer or try again shortly.`,
+      };
+    }
+
+    if (this.currentActiveRelayBytes >= RoomManager.MAX_GLOBAL_RELAY_BYTES) {
+      return {
+        allowed: false,
+        error: `Server global relay capacity exhausted (5 GB pool full). Please use direct WebRTC P2P transfer or try again shortly.`,
+      };
+    }
+
+    this.activeRelayRooms.add(roomId);
+    return { allowed: true };
+  }
+
+  /**
+   * S4 Item 4: Records relayed chunk bytes and enforces the 1 GB per-room relay cap
+   */
+  public recordRelayedChunk(roomId: string, bytes: number): { allowed: boolean; error?: string } {
+    const room = this.roomsById.get(roomId);
+    if (!room) return { allowed: false, error: 'Room not found.' };
+
+    const currentRoomRelayed = (this.roomRelayedBytes.get(roomId) || 0) + bytes;
+    if (currentRoomRelayed > RoomManager.MAX_ROOM_RELAY_BYTES) {
+      return {
+        allowed: false,
+        error: `Per-room relay cap exceeded (1 GB limit reached for WebSocket relay fallback). Transfer aborted.`,
+      };
+    }
+
+    this.roomRelayedBytes.set(roomId, currentRoomRelayed);
+    this.currentActiveRelayBytes += bytes;
+    this.totalBytesRelayed += bytes;
+    return { allowed: true };
+  }
+
+  /**
    * Completely destroys room state and notifies peers
    */
-  public destroyRoom(roomId: string, reason: 'completed' | 'expired' | 'disconnected' = 'completed'): void {
+  public destroyRoom(roomId: string, reason: 'completed' | 'expired' | 'disconnected' | 'cancelled' = 'completed'): void {
     const room = this.roomsById.get(roomId);
     if (!room) return;
 
@@ -206,8 +302,19 @@ export class RoomManager {
         if (room.receiverSocketId) {
           this.io.to(room.receiverSocketId).emit('transfer-complete', { roomId });
         }
+      } else if (reason === 'cancelled') {
+        this.io.to(room.senderSocketId).emit('transfer-cancelled', { roomId });
+        if (room.receiverSocketId) {
+          this.io.to(room.receiverSocketId).emit('transfer-cancelled', { roomId });
+        }
       }
     }
+
+    // Cleanup relay buffers
+    this.activeRelayRooms.delete(roomId);
+    const roomBytes = this.roomRelayedBytes.get(roomId) || 0;
+    this.currentActiveRelayBytes = Math.max(0, this.currentActiveRelayBytes - roomBytes);
+    this.roomRelayedBytes.delete(roomId);
 
     // Cleanup mappings
     this.roomsById.delete(roomId);
@@ -248,10 +355,25 @@ export class RoomManager {
     }
   }
 
+  public recordRelayedBytes(bytes: number) {
+    if (bytes > 0) {
+      this.totalBytesRelayed += bytes;
+    }
+  }
+
+  public recordTransferCompleted() {
+    this.totalTransfersCompleted++;
+  }
+
   public getStats() {
     return {
       activeRooms: this.roomsById.size,
       connectedSockets: this.socketToRoom.size,
+      totalRoomsCreated: this.totalRoomsCreated,
+      totalTransfersCompleted: this.totalTransfersCompleted,
+      totalBytesRelayed: this.totalBytesRelayed,
+      uptimeSeconds: Math.floor((Date.now() - this.startTime) / 1000),
+      memoryUsage: process.memoryUsage(),
     };
   }
 
