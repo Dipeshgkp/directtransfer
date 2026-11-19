@@ -158,8 +158,16 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         const serverUrl = window.location.origin;
         const socket = io(serverUrl, {
           transports: ['websocket', 'polling'],
+          timeout: 10000,
         });
         socketRef.current = socket;
+
+        socket.on('connect_error', (err) => {
+          console.error('Signaling connection error:', err);
+          setErrorMessage('Failed to connect to signaling network. Verify connection.');
+          setStatus('idle');
+          showToast('Signaling connection failed', 'error');
+        });
 
         let encryptionKey: CryptoKey | null = null;
         if (providedRawKey) {

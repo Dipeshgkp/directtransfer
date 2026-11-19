@@ -189,6 +189,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
   const engineRef = useRef<TransferEngine | null>(null);
   const wakeLockRef = useRef<any>(null);
   const statusRef = useRef<ConnectionStatus>('idle');
+  const otpRef = useRef<string>('');
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -210,6 +211,10 @@ export const SenderView: React.FC<SenderViewProps> = ({
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+
+  useEffect(() => {
+    otpRef.current = otp;
+  }, [otp]);
 
   // Tab-close safeguard
   useEffect(() => {
@@ -393,8 +398,16 @@ export const SenderView: React.FC<SenderViewProps> = ({
       const serverUrl = window.location.origin;
       const socket = io(serverUrl, {
         transports: ['websocket', 'polling'],
+        timeout: 10000,
       });
       socketRef.current = socket;
+
+      socket.on('connect_error', (err) => {
+        console.error('Signaling connection error:', err);
+        setErrorMessage('Failed to connect to signaling network. Retrying or verify network.');
+        setStatus('error');
+        showToast('Signaling network connection failed', 'error');
+      });
 
       const filesToSend = isTextOnly ? [] : files;
       const filesMeta: FileMetadata[] = filesToSend.map((f, idx) => ({
@@ -445,6 +458,14 @@ export const SenderView: React.FC<SenderViewProps> = ({
 
       const senderPublicKey = await engine.initEcdh();
 
+      const createTimeout = setTimeout(() => {
+        if (!otpRef.current && statusRef.current === 'waiting') {
+          setErrorMessage('Room creation timed out. Signaling server did not respond.');
+          setStatus('error');
+          showToast('Room creation timed out', 'error');
+        }
+      }, 12000);
+
       socket.emit('create-room', {
         senderPublicKey,
         filesMeta: filesMeta.map(m => ({
@@ -457,6 +478,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
         passwordMeta,
         selfDestruct,
       }, (res: any) => {
+        clearTimeout(createTimeout);
         if (!res || !res.success) {
           setErrorMessage(res?.error || 'Failed to initialize ephemeral room.');
           setStatus('error');
@@ -467,6 +489,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
         const roomOtp = res.otp;
         const roomExpires = res.expiresAt;
         setOtp(roomOtp);
+        otpRef.current = roomOtp;
         setExpiresAt(roomExpires);
         showToast(`Room created! Code: ${roomOtp}`, 'info');
 
@@ -532,6 +555,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
     setTotalSize(0);
     setStatus('idle');
     setOtp('');
+    otpRef.current = '';
     setQrUrl('');
     setProgress(null);
     setMessages([]);
@@ -972,6 +996,17 @@ export const SenderView: React.FC<SenderViewProps> = ({
                 <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-mono flex items-center gap-1.5" title="Short Authentication String to verify MITM protection">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Security SAS: {sasCode}
                 </span>
+              </div>
+            )}
+
+            {/* Initializing / Connecting Loader */}
+            {(status === 'waiting' || status === 'connecting') && !otp && (
+              <div className="space-y-4 py-8 text-center animate-enter">
+                <div className="w-9 h-9 mx-auto border-[3px] border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                <div>
+                  <div className="text-sm font-semibold text-text-1">Initializing Secure Ephemeral Beam...</div>
+                  <p className="text-xs text-text-3 mt-1">Connecting to signaling network and generating 6-digit transfer code</p>
+                </div>
               </div>
             )}
 

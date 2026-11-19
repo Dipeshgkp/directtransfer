@@ -80,9 +80,66 @@ app.get(['/.well-known/security.txt', '/security.txt'], (_req, res) => {
   );
 });
 
+// Production allowed origins validation supporting custom domain, Render deployments, and local testing
+function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return true; // Allow same-origin requests, curl, internal checks
+  if (process.env.NODE_ENV !== 'production') return true;
+
+  try {
+    const parsed = new URL(origin);
+    const hostname = parsed.hostname.toLowerCase();
+
+    // 1. DirectTransfer production domains & subdomains
+    if (hostname === 'directtransfer.in' || hostname.endsWith('.directtransfer.in')) {
+      return true;
+    }
+
+    // 2. Render cloud deployments (*.onrender.com)
+    if (hostname === 'onrender.com' || hostname.endsWith('.onrender.com')) {
+      return true;
+    }
+
+    // 3. Localhost & development loopbacks
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '0.0.0.0'
+    ) {
+      return true;
+    }
+
+    // 4. Render auto-injected environment variable RENDER_EXTERNAL_URL
+    if (process.env.RENDER_EXTERNAL_URL) {
+      try {
+        const renderHost = new URL(process.env.RENDER_EXTERNAL_URL).hostname.toLowerCase();
+        if (hostname === renderHost) return true;
+      } catch {}
+    }
+
+    // 5. Explicit user-configured custom origins (comma-separated)
+    if (process.env.ALLOWED_ORIGINS) {
+      const allowedList = process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim().toLowerCase());
+      if (allowedList.some((allowed) => allowed === origin.toLowerCase() || allowed === hostname)) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production' ? ['https://directtransfer.in', 'https://www.directtransfer.in'] : '*',
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('CORS not allowed for this origin'));
+    }
+  },
   methods: ['GET', 'POST', 'DELETE'],
+  credentials: true,
 }));
 app.use(express.json({ limit: '1mb' }));
 
@@ -137,8 +194,15 @@ if (fs.existsSync(clientDistPath)) {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: process.env.NODE_ENV === 'production' ? ['https://directtransfer.in', 'https://www.directtransfer.in'] : '*',
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('CORS not allowed for this origin'));
+      }
+    },
     methods: ['GET', 'POST'],
+    credentials: true,
   },
   maxHttpBufferSize: 10 * 1024 * 1024, // 10MB chunk max ceiling (standard is 64KB)
 });
@@ -146,21 +210,8 @@ const io = new Server(server, {
 // S3 Item 2: Origin Header Validation on WebSocket Upgrade
 io.use((socket, next) => {
   const origin = socket.handshake.headers.origin;
-  if (origin && process.env.NODE_ENV === 'production') {
-    const allowed = [
-      'https://directtransfer.in',
-      'https://www.directtransfer.in',
-      'http://localhost:3000',
-      'http://localhost:3001',
-      'http://localhost:5173',
-      'http://127.0.0.1:3000',
-      'http://127.0.0.1:3001',
-      'http://127.0.0.1:5173',
-    ];
-    const isAllowed = allowed.some((a) => origin.startsWith(a));
-    if (!isAllowed) {
-      return next(new Error('Cross-Origin WebSocket connection rejected'));
-    }
+  if (origin && !isOriginAllowed(origin)) {
+    return next(new Error(`Cross-Origin WebSocket connection rejected for origin: ${origin}`));
   }
   next();
 });
