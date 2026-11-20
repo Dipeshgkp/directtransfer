@@ -180,11 +180,21 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
+// Public ownership verification endpoint for Sleepnot
+app.get('/sleepnot-verify', (_req, res) => {
+  res.send('sleepnot_139f96c5563aaa01ced5d375826c621e');
+});
+
 // Serve compiled frontend assets if available
 if (fs.existsSync(clientDistPath)) {
   app.use(express.static(clientDistPath));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/socket.io') || req.path.startsWith('/health') || req.path.startsWith('/api')) {
+    if (
+      req.path.startsWith('/socket.io') ||
+      req.path.startsWith('/health') ||
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/sleepnot-verify')
+    ) {
       return next();
     }
     res.sendFile(path.join(clientDistPath, 'index.html'));
