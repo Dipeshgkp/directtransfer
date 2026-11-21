@@ -7,7 +7,6 @@ import {
   CheckCircle,
   AlertCircle,
   RotateCcw,
-  ArrowRight,
   Camera,
   Eye,
   Key,
@@ -550,18 +549,18 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
               <Button
                 variant="primary"
                 size="lg"
-                className="w-full"
+                className="w-full whitespace-nowrap inline-flex items-center justify-center gap-2"
                 disabled={otpCode.length !== 6}
                 onClick={() => startReceiving(otpCode, initialKey)}
+                icon={<Download className="w-4 h-4" />}
               >
                 <span>Connect & Download</span>
-                <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
 
               <Button
                 variant="secondary"
                 size="lg"
-                className="w-full"
+                className="w-full whitespace-nowrap inline-flex items-center justify-center gap-2"
                 onClick={() => setIsQrScannerOpen(true)}
                 icon={<Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
               >
