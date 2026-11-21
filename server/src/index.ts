@@ -66,6 +66,16 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Automatic 301 Permanent Redirect: Forward all legacy DropBeam traffic to new DirectTransfer deployment
+app.use((req, res, next) => {
+  const host = (req.headers.host || '').toLowerCase();
+  if (host.includes('dropbeam') && req.path !== '/sleepnot-verify') {
+    const targetUrl = `https://direct-transfer.onrender.com${req.originalUrl || req.url}`;
+    return res.redirect(301, targetUrl);
+  }
+  next();
+});
+
 // S7 Item 5: RFC 9116 Compliant Security.txt
 app.get(['/.well-known/security.txt', '/security.txt'], (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
