@@ -1,0 +1,175 @@
+{
+  "timestamp": "2026-12-24T09:41:22.807Z",
+  "port": 3099,
+  "sequential": [
+    {
+      "endpoint": "/health",
+      "runs": 5,
+      "totalRequests": 250,
+      "errors": 0,
+      "count": 250,
+      "minMs": 0.454,
+      "avgMs": 0.707,
+      "medianMs": 0.651,
+      "p95Ms": 1.235,
+      "maxMs": 2.438,
+      "runMediansMs": [
+        0.74,
+        0.653,
+        0.668,
+        0.598,
+        0.593
+      ]
+    },
+    {
+      "endpoint": "/api/ice-servers",
+      "runs": 5,
+      "totalRequests": 250,
+      "errors": 0,
+      "count": 250,
+      "minMs": 0.445,
+      "avgMs": 0.639,
+      "medianMs": 0.608,
+      "p95Ms": 0.859,
+      "maxMs": 2.072,
+      "runMediansMs": [
+        0.628,
+        0.607,
+        0.616,
+        0.67,
+        0.561
+      ]
+    },
+    {
+      "endpoint": "/.well-known/security.txt",
+      "runs": 5,
+      "totalRequests": 250,
+      "errors": 0,
+      "count": 250,
+      "minMs": 0.385,
+      "avgMs": 0.566,
+      "medianMs": 0.555,
+      "p95Ms": 0.698,
+      "maxMs": 2.542,
+      "runMediansMs": [
+        0.546,
+        0.564,
+        0.525,
+        0.575,
+        0.555
+      ]
+    },
+    {
+      "endpoint": "/",
+      "runs": 5,
+      "totalRequests": 250,
+      "errors": 0,
+      "count": 250,
+      "minMs": 0.959,
+      "avgMs": 1.493,
+      "medianMs": 1.448,
+      "p95Ms": 2,
+      "maxMs": 2.851,
+      "runMediansMs": [
+        1.463,
+        1.397,
+        1.43,
+        1.481,
+        1.472
+      ]
+    }
+  ],
+  "concurrent": [
+    {
+      "endpoint": "/health",
+      "concurrency": 50,
+      "totalTimeMs": 26.8,
+      "throughputReqPerSec": 1865.76,
+      "errors": 0,
+      "count": 50,
+      "minMs": 13.174,
+      "avgMs": 19.594,
+      "medianMs": 19.531,
+      "p95Ms": 21.973,
+      "maxMs": 22.186
+    },
+    {
+      "endpoint": "/health",
+      "concurrency": 100,
+      "totalTimeMs": 42.05,
+      "throughputReqPerSec": 2378.1,
+      "errors": 0,
+      "count": 100,
+      "minMs": 17.151,
+      "avgMs": 25.143,
+      "medianMs": 26.276,
+      "p95Ms": 34.687,
+      "maxMs": 35.071
+    },
+    {
+      "endpoint": "/health",
+      "concurrency": 250,
+      "totalTimeMs": 103.06,
+      "throughputReqPerSec": 2425.86,
+      "errors": 0,
+      "count": 250,
+      "minMs": 45.447,
+      "avgMs": 66.362,
+      "medianMs": 72.334,
+      "p95Ms": 83.297,
+      "maxMs": 84.5
+    },
+    {
+      "endpoint": "/health",
+      "concurrency": 500,
+      "totalTimeMs": 209.08,
+      "throughputReqPerSec": 2391.45,
+      "errors": 0,
+      "count": 500,
+      "minMs": 91.114,
+      "avgMs": 133.883,
+      "medianMs": 144.036,
+      "p95Ms": 169.067,
+      "maxMs": 171.297
+    },
+    {
+      "endpoint": "/api/ice-servers",
+      "concurrency": 50,
+      "totalTimeMs": 21.82,
+      "throughputReqPerSec": 2291.86,
+      "errors": 0,
+      "count": 50,
+      "minMs": 4.593,
+      "avgMs": 14.671,
+      "medianMs": 16.125,
+      "p95Ms": 17.621,
+      "maxMs": 17.725
+    },
+    {
+      "endpoint": "/api/ice-servers",
+      "concurrency": 100,
+      "totalTimeMs": 27.95,
+      "throughputReqPerSec": 3577.24,
+      "errors": 0,
+      "count": 100,
+      "minMs": 9.556,
+      "avgMs": 15.242,
+      "medianMs": 16.338,
+      "p95Ms": 19.177,
+      "maxMs": 19.449
+    },
+    {
+      "endpoint": "/api/ice-servers",
+      "concurrency": 250,
+      "totalTimeMs": 61.05,
+      "throughputReqPerSec": 4095.33,
+      "errors": 0,
+      "count": 250,
+      "minMs": 20.424,
+      "avgMs": 30.578,
+      "medianMs": 30.46,
+      "p95Ms": 40.577,
+      "maxMs": 41.422
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "timestamp": "2026-12-22T17:57:43.037Z",
+  "suites": [
+    {
+      "label": "10MB Encrypted Relay (c=8)",
+      "runs": 5,
+      "elapsedMs": {
+        "min": 82.11,
+        "avg": 89.9,
+        "median": 90.03,
+        "p95": 96.28,
+        "max": 96.28
+      },
+      "throughputMBps": {
+        "min": 103.86,
+        "avg": 111.624,
+        "median": 111.08,
+        "p95": 121.79,
+        "max": 121.79
+      },
+      "allIntegrityMatch": true,
+      "maxClientRssMB": 91.46,
+      "maxServerRssMB": 82.78,
+      "maxServerHeapMB": 13.71
+    },
+    {
+      "label": "100MB Encrypted Relay (c=8)",
+      "runs": 5,
+      "elapsedMs": {
+        "min": 744.34,
+        "avg": 819.75,
+        "median": 837.06,
+        "p95": 873.56,
+        "max": 873.56
+      },
+      "throughputMBps": {
+        "min": 114.47,
+        "avg": 122.51,
+        "median": 119.47,
+        "p95": 134.35,
+        "max": 134.35
+      },
+      "allIntegrityMatch": true,
+      "maxClientRssMB": 195.09,
+      "maxServerRssMB": 97.23,
+      "maxServerHeapMB": 14.58
+    },
+    {
+      "label": "100MB Encrypted Relay Sequential (c=1)",
+      "runs": 3,
+      "elapsedMs": {
+        "min": 1039.19,
+        "avg": 1073.51,
+        "median": 1084.79,
+        "p95": 1096.55,
+        "max": 1096.55
+      },
+      "throughputMBps": {
+        "min": 91.2,
+        "avg": 93.203,
+        "median": 92.18,
+        "p95": 96.23,
+        "max": 96.23
+      },
+      "allIntegrityMatch": true,
+      "maxServerRssMB": 96.98
+    },
+    {
+      "label": "100MB Unencrypted Relay (c=8)",
+      "runs": 3,
+      "elapsedMs": {
+        "min": 442.19,
+        "avg": 495.49,
+        "median": 488.59,
+        "p95": 555.69,
+        "max": 555.69
+      },
+      "throughputMBps": {
+        "min": 179.96,
+        "avg": 203.593,
+        "median": 204.67,
+        "p95": 226.15,
+        "max": 226.15
+      },
+      "allIntegrityMatch": true,
+      "maxServerRssMB": 106.87
+    }
+  ],
+  "largeTransfers": [
+    {
+      "totalMB": 500,
+      "chunkKB": 128,
+      "concurrency": 8,
+      "encrypt": true,
+      "totalChunks": 4000,
+      "receivedChunks": 4000,
+      "elapsedMs": 3808.52,
+      "throughputMBps": 131.28,
+      "integrityMatch": true,
+      "peakClientHeapMB": 9.95,
+      "peakClientRssMB": 579.4,
+      "peakServerHeapMB": 12.17,
+      "peakServerRssMB": 90.73
+    },
+    {
+      "totalMB": 1000,
+      "chunkKB": 128,
+      "concurrency": 8,
+      "encrypt": true,
+      "totalChunks": 8000,
+      "receivedChunks": 8000,
+      "elapsedMs": 8952.59,
+      "throughputMBps": 111.7,
+      "integrityMatch": true,
+      "peakClientHeapMB": 10.86,
+      "peakClientRssMB": 1092.01,
+      "peakServerHeapMB": 13.09,
+      "peakServerRssMB": 99.99
+    }
+  ],
+  "concurrentSessions": {
+    "sessionCount": 5,
+    "mbPerSession": 20,
+    "aggregateMB": 100,
+    "wallTimeMs": 974.85,
+    "aggregateThroughputMBps": 102.58,
+    "allIntegrityMatch": true
+  },
+  "controlsAndLimits": {
+    "relay1GBCapEnforced": true,
+    "midTransferDisconnectNotified": true,
+    "max10ConcurrentRelaysEnforced": true
+  }
+}

@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install client dependencies
+        run: npm --prefix client ci
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Build sitemap, client, and server (includes TypeScript checks)
+        run: npm run build
+
+      - name: Run transfer and removed-messaging regression tests
+        run: npm test
+
+      - name: Run security audit suite
+        run: npm run test:security
+
+      - name: Run authorization and crypto regression tests
+        run: npm run test:authz
+
+      - name: Run PDF tool architecture tests
+        run: npm run test:tools
+
+      - name: Run Web Crypto unit test
+        run: node server/test-crypto.js

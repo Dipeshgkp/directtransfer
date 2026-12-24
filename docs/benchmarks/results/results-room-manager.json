@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-12-24T09:41:35.801Z",
+  "roomManagerScaling": [
+    {
+      "activeRooms": 100,
+      "createTotalMs": 0.94,
+      "createAvgUs": 9.37,
+      "heapDeltaMB": 0.2,
+      "otpLookup1000": {
+        "minMs": 0.0003,
+        "avgMs": 0.0014,
+        "medianMs": 0.0006,
+        "p95Ms": 0.0007,
+        "maxMs": 0.6214
+      },
+      "idLookup1000": {
+        "minMs": 0.0002,
+        "avgMs": 0.0005,
+        "medianMs": 0.0004,
+        "p95Ms": 0.0005,
+        "maxMs": 0.0249
+      },
+      "purgeSweepMs": 0.59
+    },
+    {
+      "activeRooms": 1000,
+      "createTotalMs": 3.03,
+      "createAvgUs": 3.03,
+      "heapDeltaMB": 0.66,
+      "otpLookup1000": {
+        "minMs": 0.0002,
+        "avgMs": 0.0004,
+        "medianMs": 0.0003,
+        "p95Ms": 0.0003,
+        "maxMs": 0.0849
+      },
+      "idLookup1000": {
+        "minMs": 0.0001,
+        "avgMs": 0.0002,
+        "medianMs": 0.0002,
+        "p95Ms": 0.0003,
+        "maxMs": 0.0051
+      },
+      "purgeSweepMs": 0.166
+    },
+    {
+      "activeRooms": 10000,
+      "createTotalMs": 35.28,
+      "createAvgUs": 3.53,
+      "heapDeltaMB": 10.21,
+      "otpLookup1000": {
+        "minMs": 0.0002,
+        "avgMs": 0.0009,
+        "medianMs": 0.0008,
+        "p95Ms": 0.0016,
+        "maxMs": 0.0063
+      },
+      "idLookup1000": {
+        "minMs": 0.0001,
+        "avgMs": 0.0006,
+        "medianMs": 0.0005,
+        "p95Ms": 0.0012,
+        "maxMs": 0.0131
+      },
+      "purgeSweepMs": 2.474
+    },
+    {
+      "activeRooms": 50000,
+      "createTotalMs": 128.43,
+      "createAvgUs": 2.57,
+      "heapDeltaMB": 35.09,
+      "otpLookup1000": {
+        "minMs": 0.0002,
+        "avgMs": 0.0014,
+        "medianMs": 0.0011,
+        "p95Ms": 0.0019,
+        "maxMs": 0.0913
+      },
+      "idLookup1000": {
+        "minMs": 0.0001,
+        "avgMs": 0.0009,
+        "medianMs": 0.0008,
+        "p95Ms": 0.0018,
+        "maxMs": 0.0512
+      },
+      "purgeSweepMs": 9.903
+    }
+  ],
+  "rateLimiterBurst": {
+    "simulatedIPs": 10000,
+    "totalFailureEvents": 50000,
+    "lockoutsTriggered": 10000,
+    "totalTimeMs": 12.94,
+    "opsPerSec": 3863749
+  }
+}

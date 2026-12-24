@@ -5,7 +5,6 @@ import {
   ReceivedFile,
   TransferProgress,
   TransportMode,
-  ChatMessage,
 } from '../types.js';
 import {
   decryptChunk,
@@ -14,8 +13,6 @@ import {
   generateEcdhKeyPair,
   importPublicKey,
   deriveSharedAesKey,
-  bufferToBase64Url,
-  base64UrlToBuffer,
 } from './crypto.js';
 import { sanitizeFilename } from './fileUtils.js';
 import { OpfsStorage } from './opfsStorage.js';
@@ -30,7 +27,6 @@ export interface TransferEngineOptions {
   onFilesMeta?: (files: FileMetadata[]) => void;
   onFileComplete?: (file: ReceivedFile) => void;
   onAllTransfersComplete?: (files: ReceivedFile[]) => void;
-  onChatMessage?: (msg: ChatMessage) => void;
   onStorageMode?: (mode: 'opfs' | 'memory') => void;
   onError?: (err: string) => void;
 }
@@ -105,7 +101,6 @@ export class TransferEngine {
   private useOpfs = false;
   private receivedFiles: ReceivedFile[] = [];
   private hasDecryptionError = false;
-  private seenMessageIds: Set<string> = new Set();
 
   // Transfer stats
   private totalTransferBytes = 0;
@@ -124,7 +119,6 @@ export class TransferEngine {
   private onFilesMeta?: (files: FileMetadata[]) => void;
   private onFileComplete?: (file: ReceivedFile) => void;
   private onAllTransfersComplete?: (files: ReceivedFile[]) => void;
-  private onChatMessage?: (msg: ChatMessage) => void;
   private onStorageMode?: (mode: 'opfs' | 'memory') => void;
   private onError?: (err: string) => void;
 
@@ -139,7 +133,6 @@ export class TransferEngine {
     this.onFilesMeta = options.onFilesMeta;
     this.onFileComplete = options.onFileComplete;
     this.onAllTransfersComplete = options.onAllTransfersComplete;
-    this.onChatMessage = options.onChatMessage;
     this.onStorageMode = options.onStorageMode;
     this.onError = options.onError;
 
@@ -288,37 +281,7 @@ export class TransferEngine {
       }
     });
 
-    // 5. Ephemeral Chat Messages over Relay
-    this.socket.on('chat-message', async (data: {
-      id: string;
-      sender: 'sender' | 'receiver';
-      text: string;
-      encrypted?: boolean;
-      encryptedText?: string;
-      timestamp: number;
-    }) => {
-      if (!data || !data.id || this.seenMessageIds.has(data.id)) return;
-      this.seenMessageIds.add(data.id);
-
-      let text = data.text;
-      if (data.encrypted && this.encryptionKey && data.encryptedText) {
-        try {
-          const buf = base64UrlToBuffer(data.encryptedText);
-          const decrypted = await decryptChunk(this.encryptionKey, buf);
-          text = new TextDecoder().decode(decrypted);
-        } catch {
-          text = data.text;
-        }
-      }
-      this.onChatMessage?.({
-        id: data.id,
-        sender: data.sender,
-        text,
-        timestamp: data.timestamp,
-      });
-    });
-
-    // 6. Transfer cancelled by peer or destroyed by security limits
+    // 5. Transfer cancelled by peer or destroyed by security limits
     this.socket.on('transfer-cancelled', (data: { reason?: string }) => {
       this.isTransferring = false;
       this.clearIceTimeout();
@@ -516,26 +479,6 @@ export class TransferEngine {
             await this.prepareOpfsForFiles(msg.files);
           } else if (msg.type === 'EOF') {
             await this.finalizeAllTransfers();
-          } else if (msg.type === 'CHAT') {
-            if (!msg.id || this.seenMessageIds.has(msg.id)) return;
-            this.seenMessageIds.add(msg.id);
-
-            let text = msg.text;
-            if (msg.encrypted && this.encryptionKey && msg.encryptedText) {
-              try {
-                const buf = base64UrlToBuffer(msg.encryptedText);
-                const decrypted = await decryptChunk(this.encryptionKey, buf);
-                text = new TextDecoder().decode(decrypted);
-              } catch {
-                text = msg.text;
-              }
-            }
-            this.onChatMessage?.({
-              id: msg.id,
-              sender: msg.sender,
-              text,
-              timestamp: msg.timestamp,
-            });
           }
         } catch (err: any) {
           this.onError?.('Failed to parse signaling message: ' + err.message);
@@ -864,57 +807,6 @@ export class TransferEngine {
         etaSeconds: Math.ceil(etaSeconds),
       });
     }
-  }
-
-  public async sendChatMessage(text: string): Promise<ChatMessage> {
-    const msgId = (typeof window !== 'undefined' && window.crypto?.randomUUID)
-      ? window.crypto.randomUUID()
-      : `${Date.now()}-${Math.random()}`;
-
-    const msg: ChatMessage = {
-      id: msgId,
-      sender: this.isSender ? 'sender' : 'receiver',
-      text,
-      timestamp: Date.now(),
-    };
-
-    this.seenMessageIds.add(msg.id);
-
-    let encryptedText: string | undefined;
-    if (this.encryptionKey) {
-      try {
-        const encoded = new TextEncoder().encode(text);
-        const encBuffer = await encryptChunk(this.encryptionKey, encoded.buffer as ArrayBuffer);
-        encryptedText = bufferToBase64Url(encBuffer);
-      } catch {
-        // Fallback
-      }
-    }
-
-    const payload = {
-      id: msg.id,
-      sender: msg.sender,
-      text: msg.text,
-      encrypted: !!encryptedText,
-      encryptedText,
-      timestamp: msg.timestamp,
-    };
-
-    if (this.dataChannel && this.dataChannel.readyState === 'open') {
-      try {
-        this.dataChannel.send(JSON.stringify({ type: 'CHAT', ...payload }));
-      } catch {
-        // Ignore
-      }
-    }
-
-    // Always emit over socket room relay to guarantee delivery
-    this.socket.emit('chat-message', {
-      roomId: this.roomId,
-      message: payload,
-    });
-
-    return msg;
   }
 
   public cancelTransfer(reason?: string): void {

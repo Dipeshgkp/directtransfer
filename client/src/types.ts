@@ -39,14 +39,13 @@ export interface ReceivedFile {
   relativePath?: string;
 }
 
+export interface PasswordProtectionMeta {
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
 export interface SignalingMessage {
   type: 'offer' | 'answer' | 'candidate';
   payload: any;
-}
-
-export interface ChatMessage {
-  id: string;
-  sender: 'sender' | 'receiver';
-  text: string;
-  timestamp: number;
 }

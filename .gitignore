@@ -9,24 +9,34 @@ client/dist/
 server/dist/
 build/
 
-# Local Environment & Secrets
+# Local Environment & Secrets (keep .env.example tracked)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
 
-# Logs
+# Coverage & Test Artifacts
+coverage/
+.nyc_output/
+junit.xml
+test-results/
+playwright-report/
+
+# Logs & Transient Outputs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 *.log
+*.tmp
+
+# Local Study Notes (private, excluded from public repo)
+INTERVIEW_PREPARATION.md
 
 # Editor & OS Files
 .DS_Store
 Thumbs.db
+Desktop.ini
 .idea/
 .vscode/
 *.suo
@@ -39,5 +49,5 @@ Thumbs.db
 server/data/*.json
 !server/data/.gitkeep
 
-# Exclude legacy unreadable entry
+# Exclude legacy unreadable filesystem entry if present
 client/src/components/UseCasesSection.tsx

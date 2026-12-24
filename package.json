@@ -14,6 +14,7 @@
     "postinstall": "npm --prefix client install && npm --prefix server install",
     "test": "node server/test-transfer.js",
     "test:security": "node server/test-security.js",
+    "test:authz": "node server/test-authz.js",
     "test:tools": "node server/test-pdf-tools.js"
   }
 }

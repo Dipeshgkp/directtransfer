@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-12-22T17:56:53.737Z",
+  "ecdhP256Handshake": {
+    "runs": 5,
+    "unit": "ms",
+    "min": 1.614,
+    "avg": 2.178,
+    "median": 1.847,
+    "p95": 3.01,
+    "max": 3.01,
+    "rawRunsMs": [
+      2.797,
+      3.01,
+      1.847,
+      1.614,
+      1.623
+    ]
+  },
+  "pbkdf2Derivation": {
+    "runs": 5,
+    "iterations": 100000,
+    "unit": "ms",
+    "min": 39.802,
+    "avg": 43.018,
+    "median": 41.945,
+    "p95": 46.349,
+    "max": 46.349,
+    "rawRunsMs": [
+      41.945,
+      39.802,
+      40.893,
+      46.349,
+      46.098
+    ]
+  },
+  "aesGcmChunks": [
+    {
+      "totalMB": 10,
+      "chunkKB": 64,
+      "numChunks": 160,
+      "runs": 5,
+      "encryptTimeMs": {
+        "min": 21.979,
+        "avg": 22.814,
+        "median": 22.91,
+        "p95": 23.74,
+        "max": 23.74
+      },
+      "encryptThroughputMBps": {
+        "min": 421.228,
+        "avg": 438.662,
+        "median": 436.485,
+        "p95": 454.971,
+        "max": 454.971
+      },
+      "decryptTimeMs": {
+        "min": 31.907,
+        "avg": 33.554,
+        "median": 32.118,
+        "p95": 38.517,
+        "max": 38.517
+      },
+      "decryptThroughputMBps": {
+        "min": 259.627,
+        "avg": 299.557,
+        "median": 311.348,
+        "p95": 313.407,
+        "max": 313.407
+      }
+    },
+    {
+      "totalMB": 10,
+      "chunkKB": 128,
+      "numChunks": 80,
+      "runs": 5,
+      "encryptTimeMs": {
+        "min": 15.604,
+        "avg": 18.941,
+        "median": 19.491,
+        "p95": 20.257,
+        "max": 20.257
+      },
+      "encryptThroughputMBps": {
+        "min": 493.654,
+        "avg": 532.909,
+        "median": 513.055,
+        "p95": 640.853,
+        "max": 640.853
+      },
+      "decryptTimeMs": {
+        "min": 22.941,
+        "avg": 23.61,
+        "median": 23.701,
+        "p95": 24.599,
+        "max": 24.599
+      },
+      "decryptThroughputMBps": {
+        "min": 406.521,
+        "avg": 423.815,
+        "median": 421.923,
+        "p95": 435.897,
+        "max": 435.897
+      }
+    },
+    {
+      "totalMB": 100,
+      "chunkKB": 128,
+      "numChunks": 800,
+      "runs": 5,
+      "encryptTimeMs": {
+        "min": 153.343,
+        "avg": 163.117,
+        "median": 162.81,
+        "p95": 174.235,
+        "max": 174.235
+      },
+      "encryptThroughputMBps": {
+        "min": 573.937,
+        "avg": 614.591,
+        "median": 614.213,
+        "p95": 652.131,
+        "max": 652.131
+      },
+      "decryptTimeMs": {
+        "min": 172.604,
+        "avg": 268.111,
+        "median": 252.946,
+        "p95": 440.9,
+        "max": 440.9
+      },
+      "decryptThroughputMBps": {
+        "min": 226.809,
+        "avg": 410.443,
+        "median": 395.341,
+        "p95": 579.362,
+        "max": 579.362
+      }
+    }
+  ]
+}

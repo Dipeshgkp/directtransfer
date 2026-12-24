@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-12-22T17:58:52.140Z",
+  "totalChecks": 13,
+  "passedChecks": 13,
+  "checks": [
+    {
+      "name": "security.txt HTTP 200",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "security.txt contact",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "X-Content-Type-Options: nosniff",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "X-Frame-Options: DENY",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Referrer-Policy: no-referrer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Permissions-Policy header present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Create room with 6-digit OTP",
+      "passed": true,
+      "detail": "427067"
+    },
+    {
+      "name": "First receiver joins room",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "3rd peer strictly rejected (2-peer ceiling)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "5-attempt IP OTP brute-force lockout",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Per-room 5-attempt self-destruction",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "AES-256-GCM tamper authentication rejection",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "create-room 20/min IP rate limit enforced",
+      "passed": true,
+      "detail": "Blocked at attempt #21"
+    }
+  ]
+}

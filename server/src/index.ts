@@ -8,7 +8,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { RoomManager } from './roomManager.js';
 import { RateLimiter } from './rateLimiter.js';
-import { FileMetaSummary, JoinRoomResponse } from './types.js';
+import { FileMetaSummary, JoinRoomResponse, PasswordProtectionMeta } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,8 +16,20 @@ const clientDistPath = path.resolve(__dirname, '../../client/dist');
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
 
+function resolveTrustProxyHops(): number {
+  const raw = process.env.TRUST_PROXY_HOPS;
+  if (raw !== undefined) {
+    if (raw === 'false' || raw === '0') return 0;
+    const parsed = parseInt(raw, 10);
+    if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
+  }
+  return process.env.NODE_ENV === 'production' ? 1 : 0;
+}
+
+const TRUST_PROXY_HOPS = resolveTrustProxyHops();
+
 const app = express();
-app.set('trust proxy', true);
+app.set('trust proxy', TRUST_PROXY_HOPS > 0 ? TRUST_PROXY_HOPS : false);
 
 // S3: Production HTTPS redirection
 if (process.env.NODE_ENV === 'production') {
@@ -35,7 +47,7 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
         workerSrc: ["'self'", 'blob:'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
@@ -242,11 +254,46 @@ roomManager.setSocketServer(io);
 const socketMessageCounts = new Map<string, { count: number; resetTime: number }>();
 
 function getClientIp(socket: Socket): string {
-  const forwarded = socket.handshake.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') {
-    return forwarded.split(',')[0].trim();
+  if (TRUST_PROXY_HOPS > 0) {
+    const forwarded = socket.handshake.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
+      const parts = forwarded.split(',').map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 0) {
+        // Right-to-left hop selection prevents client-prepended X-Forwarded-For spoofing
+        const idx = Math.max(0, parts.length - TRUST_PROXY_HOPS);
+        return parts[idx];
+      }
+    }
   }
   return socket.handshake.address || socket.id;
+}
+
+function getAuthorizedRoom(
+  roomId: unknown,
+  socketId: string,
+  requiredRole: 'sender' | 'receiver' | 'participant' = 'participant'
+) {
+  if (typeof roomId !== 'string' || !roomId) return null;
+  const room = roomManager.getRoomById(roomId);
+  if (!room) return null;
+
+  const isSender = room.senderSocketId === socketId;
+  const isReceiver = room.receiverSocketId === socketId;
+  if (!isSender && !isReceiver) return null;
+
+  if (requiredRole === 'sender' && !isSender) return null;
+  if (requiredRole === 'receiver' && !isReceiver) return null;
+  return room;
+}
+
+function isValidPasswordMeta(meta: unknown): meta is PasswordProtectionMeta {
+  if (!meta || typeof meta !== 'object') return false;
+  const m = meta as Record<string, unknown>;
+  return (
+    typeof m.salt === 'string' && m.salt.length > 0 &&
+    typeof m.iv === 'string' && m.iv.length > 0 &&
+    typeof m.ciphertext === 'string' && m.ciphertext.length > 0
+  );
 }
 
 io.on('connection', (socket: Socket) => {
@@ -275,12 +322,19 @@ io.on('connection', (socket: Socket) => {
       senderPublicKey?: string;
       filesMeta?: FileMetaSummary[];
       isPasswordProtected?: boolean;
-      passwordMeta?: any;
+      passwordMeta?: PasswordProtectionMeta;
       selfDestruct?: boolean;
     },
     callback?: (res: { success: boolean; roomId?: string; otp?: string; expiresAt?: number; error?: string }) => void
   ) => {
     try {
+      if (data?.isPasswordProtected && !isValidPasswordMeta(data.passwordMeta)) {
+        if (callback) {
+          callback({ success: false, error: 'Invalid password protection metadata.' });
+        }
+        return;
+      }
+
       const rateCheck = createRoomRateLimiter.isBlocked(clientIp);
       if (rateCheck.blocked) {
         if (callback) {
@@ -379,7 +433,6 @@ io.on('connection', (socket: Socket) => {
           filesMeta: room.filesMeta,
           senderPublicKey: room.senderPublicKey,
           expiresAt: room.expiresAt,
-          chatMessages: room.chatMessages,
           isPasswordProtected: room.isPasswordProtected,
           passwordMeta: room.passwordMeta,
           selfDestruct: room.selfDestruct,
@@ -401,8 +454,7 @@ io.on('connection', (socket: Socket) => {
 
   // Client confirms receipt / download completion (for self-destruct triggers)
   socket.on('confirm-receipt', (data: { roomId: string }) => {
-    if (!data || !data.roomId) return;
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
     if (!room) return;
     if (room.selfDestruct) {
       io.to(room.roomId).emit('self-destructed', { roomId: room.roomId });
@@ -412,7 +464,7 @@ io.on('connection', (socket: Socket) => {
 
   // WebRTC Signaling: Receiver ready for negotiation
   socket.on('receiver-ready', (data: { roomId: string }) => {
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'receiver');
     if (room && room.senderSocketId) {
       io.to(room.senderSocketId).emit('receiver-ready', data);
     }
@@ -420,7 +472,7 @@ io.on('connection', (socket: Socket) => {
 
   // 3. WebRTC Signaling: Offer
   socket.on('signal-offer', (data: { roomId: string; sdp: RTCSessionDescriptionInit }) => {
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'sender');
     if (room && room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('signal-offer', { sdp: data.sdp });
     }
@@ -428,7 +480,7 @@ io.on('connection', (socket: Socket) => {
 
   // 4. WebRTC Signaling: Answer
   socket.on('signal-answer', (data: { roomId: string; sdp: RTCSessionDescriptionInit }) => {
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'receiver');
     if (room && room.senderSocketId) {
       io.to(room.senderSocketId).emit('signal-answer', { sdp: data.sdp });
     }
@@ -436,7 +488,7 @@ io.on('connection', (socket: Socket) => {
 
   // 5. WebRTC Signaling: ICE Candidate
   socket.on('signal-ice-candidate', (data: { roomId: string; candidate: RTCIceCandidateInit }) => {
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
     if (!room) return;
 
     if (socket.id === room.senderSocketId && room.receiverSocketId) {
@@ -448,7 +500,7 @@ io.on('connection', (socket: Socket) => {
 
   // 6. Switch transport mode (fallback from WebRTC to Socket Relay)
   socket.on('switch-to-relay', (data: { roomId: string; reason?: string; declaredBytes?: number }) => {
-    const room = roomManager.getRoomById(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
     if (room) {
       const relayCheck = roomManager.canStartRelay(room.roomId, data.declaredBytes);
       if (!relayCheck.allowed) {
@@ -468,22 +520,21 @@ io.on('connection', (socket: Socket) => {
 
   // 7. Socket Relay Path: File Metadata
   socket.on('relay-meta', (data: { roomId: string; files: FileMetaSummary[]; iv?: string }) => {
-    roomManager.touchRoomActivity(data.roomId);
-    const room = roomManager.getRoomById(data.roomId);
-    if (room) {
-      const totalBytes = (data.files || []).reduce((acc, f) => acc + (f.size || 0), 0);
-      const relayCheck = roomManager.canStartRelay(room.roomId, totalBytes);
-      if (!relayCheck.allowed) {
-        io.to(room.roomId).emit('transfer-error', {
-          roomId: room.roomId,
-          error: relayCheck.error,
-        });
-        roomManager.destroyRoom(room.roomId, 'cancelled');
-        return;
-      }
-      if (room.receiverSocketId) {
-        io.to(room.receiverSocketId).emit('relay-meta', data);
-      }
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'sender');
+    if (!room) return;
+    roomManager.touchRoomActivity(room.roomId);
+    const totalBytes = (data.files || []).reduce((acc, f) => acc + (f.size || 0), 0);
+    const relayCheck = roomManager.canStartRelay(room.roomId, totalBytes);
+    if (!relayCheck.allowed) {
+      io.to(room.roomId).emit('transfer-error', {
+        roomId: room.roomId,
+        error: relayCheck.error,
+      });
+      roomManager.destroyRoom(room.roomId, 'cancelled');
+      return;
+    }
+    if (room.receiverSocketId) {
+      io.to(room.receiverSocketId).emit('relay-meta', data);
     }
   });
 
@@ -500,6 +551,11 @@ io.on('connection', (socket: Socket) => {
     },
     ack?: () => void
   ) => {
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'sender');
+    if (!room) {
+      if (ack) ack();
+      return;
+    }
     if (data.encryptedData) {
       const bytes = (data.encryptedData as Buffer).byteLength || (data.encryptedData as ArrayBuffer).byteLength || 0;
       // DoS guard: reject packets exceeding 2MB chunk cap
@@ -507,22 +563,21 @@ io.on('connection', (socket: Socket) => {
         if (ack) ack();
         return;
       }
-      const relayChunkCheck = roomManager.recordRelayedChunk(data.roomId, bytes);
+      const relayChunkCheck = roomManager.recordRelayedChunk(room.roomId, bytes);
       if (!relayChunkCheck.allowed) {
-        io.to(data.roomId).emit('transfer-error', {
-          roomId: data.roomId,
+        io.to(room.roomId).emit('transfer-error', {
+          roomId: room.roomId,
           error: relayChunkCheck.error,
         });
-        roomManager.destroyRoom(data.roomId, 'cancelled');
+        roomManager.destroyRoom(room.roomId, 'cancelled');
         if (ack) ack();
         return;
       }
     }
     if (data.chunkIndex % 100 === 0) {
-      roomManager.touchRoomActivity(data.roomId);
+      roomManager.touchRoomActivity(room.roomId);
     }
-    const room = roomManager.getRoomById(data.roomId);
-    if (room && room.receiverSocketId) {
+    if (room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('relay-chunk', data);
     }
     // Call ack immediately to release backpressure buffer on sender
@@ -533,21 +588,23 @@ io.on('connection', (socket: Socket) => {
 
   // Cancel transfer (either sender or receiver aborts)
   socket.on('cancel-transfer', (data: { roomId: string; reason?: string }) => {
-    if (!data || !data.roomId) return;
-    io.to(data.roomId).emit('transfer-cancelled', {
-      roomId: data.roomId,
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
+    if (!room) return;
+    io.to(room.roomId).emit('transfer-cancelled', {
+      roomId: room.roomId,
       reason: data.reason || 'Transfer was cancelled by peer',
     });
-    roomManager.destroyRoom(data.roomId, 'cancelled');
+    roomManager.destroyRoom(room.roomId, 'cancelled');
   });
 
   // S1 Item 3: Per-room failed attempt counter (destroys room after 5 failed attempts from any IP)
   socket.on('failed-room-attempt', (data: { roomId: string }) => {
-    if (!data || !data.roomId) return;
-    const result = roomManager.recordFailedAttempt(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
+    if (!room) return;
+    const result = roomManager.recordFailedAttempt(room.roomId);
     if (result.destroyed) {
-      io.to(data.roomId).emit('room-destroyed', {
-        roomId: data.roomId,
+      io.to(room.roomId).emit('room-destroyed', {
+        roomId: room.roomId,
         reason: 'Room destroyed: 5 failed authentication attempts exceeded.',
       });
     }
@@ -555,30 +612,28 @@ io.on('connection', (socket: Socket) => {
 
   // 9. Socket Relay Path: EOF
   socket.on('relay-eof', (data: { roomId: string }) => {
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'sender');
+    if (!room) return;
     roomManager.recordTransferCompleted();
-    const room = roomManager.getRoomById(data.roomId);
-    if (room && room.receiverSocketId) {
+    if (room.receiverSocketId) {
       io.to(room.receiverSocketId).emit('relay-eof', data);
     }
   });
 
-  // 10. Chat Message Relay
-  socket.on('chat-message', (data: { roomId: string; message: unknown }) => {
-    if (!data || !data.roomId || !data.message) return;
-    roomManager.addChatMessage(data.roomId, data.message);
-    socket.to(data.roomId).emit('chat-message', data.message);
-  });
-
-  // 11. Active Transfer Heartbeat (extends room TTL adaptively based on remaining ETA)
+  // 10. Active Transfer Heartbeat (extends room TTL adaptively based on remaining ETA)
   socket.on('transfer-heartbeat', (data: { roomId: string; percent?: number; etaSeconds?: number }) => {
-    if (data && data.roomId) {
-      roomManager.touchRoomActivity(data.roomId, data.etaSeconds);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
+    if (room) {
+      roomManager.touchRoomActivity(room.roomId, data.etaSeconds);
     }
   });
 
-  // 12. Transfer finished / mark completed (keeps room alive until timeout/disconnect)
+  // 11. Transfer finished / mark completed (keeps room alive until timeout/disconnect)
   socket.on('transfer-finished', (data: { roomId: string }) => {
-    roomManager.markCompleted(data.roomId);
+    const room = getAuthorizedRoom(data?.roomId, socket.id, 'participant');
+    if (room) {
+      roomManager.markCompleted(room.roomId);
+    }
   });
 
   // Disconnect handler

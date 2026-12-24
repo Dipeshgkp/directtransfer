@@ -8,7 +8,7 @@ export interface FileMetaSummary {
 export interface PasswordProtectionMeta {
   salt: string;
   iv: string;
-  encryptedKey: string;
+  ciphertext: string;
 }
 
 export interface EphemeralRoom {
@@ -23,7 +23,6 @@ export interface EphemeralRoom {
   expiresAt: number;
   status: 'waiting' | 'connected' | 'transferring' | 'completed' | 'expired';
   transportMode: 'unknown' | 'p2p' | 'relay';
-  chatMessages?: any[];
   isPasswordProtected?: boolean;
   passwordMeta?: PasswordProtectionMeta;
   selfDestruct?: boolean;
@@ -43,7 +42,6 @@ export interface JoinRoomResponse {
   filesMeta?: FileMetaSummary[];
   senderPublicKey?: string;
   expiresAt?: number;
-  chatMessages?: any[];
   isPasswordProtected?: boolean;
   passwordMeta?: PasswordProtectionMeta;
   selfDestruct?: boolean;

@@ -1,7 +1,40 @@
+import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { io as ioClient } from '../client/node_modules/socket.io-client/build/esm/index.js';
 import crypto from 'node:crypto';
 
-const SERVER_URL = 'http://localhost:3001';
+let SERVER_URL = 'http://127.0.0.1:3001';
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 3102;
+      srv.close(() => resolve(port));
+    });
+    srv.on('error', reject);
+  });
+}
+
+function startIsolatedServer(port) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('node', ['server/dist/index.js'], {
+      env: { ...process.env, PORT: String(port), NODE_ENV: 'development', TRUST_PROXY_HOPS: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let started = false;
+    child.stdout.on('data', (chunk) => {
+      if (!started && chunk.toString().includes(`localhost:${port}`)) {
+        started = true;
+        resolve(child);
+      }
+    });
+    setTimeout(() => {
+      if (!started) reject(new Error(`Server failed to start on port ${port}`));
+    }, 6000);
+  });
+}
 
 // Test Utilities
 function createSocket(fakeIp) {
@@ -112,6 +145,10 @@ function checkFileSafety(filename) {
 }
 
 async function runSecurityTestSuite() {
+  const port = process.env.TEST_PORT ? parseInt(process.env.TEST_PORT, 10) : await getFreePort();
+  SERVER_URL = `http://127.0.0.1:${port}`;
+  const server = process.env.TEST_PORT ? null : await startIsolatedServer(port);
+  try {
   console.log('\n======================================================');
   console.log('🔒 DIRECTTRANSFER COMPREHENSIVE SECURITY VERIFICATION SUITE');
   console.log('======================================================\n');
@@ -273,6 +310,9 @@ async function runSecurityTestSuite() {
   console.log('\n======================================================');
   console.log(`🎉 ALL ${passedTests} / ${totalTests} SECURITY AUDIT TESTS PASSED!`);
   console.log('======================================================\n');
+  } finally {
+    if (server) server.kill();
+  }
 }
 
 runSecurityTestSuite()

@@ -11,7 +11,6 @@ import {
   ArrowRight,
   RotateCcw,
   AlertTriangle,
-  MessageSquare,
   FolderPlus,
   Flame,
   Volume2,
@@ -29,7 +28,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge.js';
-import { ChatPanel } from './ChatPanel.js';
 import { ImageToPdfModal } from './ImageToPdfModal.js';
 import { TransferEngine } from '../lib/transferEngine.js';
 import {
@@ -53,7 +51,7 @@ import {
   FileMetadata,
   TransferProgress,
   TransportMode,
-  ChatMessage,
+  PasswordProtectionMeta,
 } from '../types.js';
 import { Button } from './ui/Button.js';
 import { Card } from './ui/Card.js';
@@ -168,9 +166,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
   const [pdfInitialImages, setPdfInitialImages] = useState<File[]>([]);
   const [showMergeChip, setShowMergeChip] = useState<boolean>(true);
 
-  const [sendTab, setSendTab] = useState<'files' | 'text'>('files');
-  const [textNoteInput, setTextNoteInput] = useState<string>('');
-
   // Progressive Options State
   const [showOptions, setShowOptions] = useState<boolean>(false);
   const [enablePassword, setEnablePassword] = useState<boolean>(false);
@@ -180,7 +175,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
   const [progress, setProgress] = useState<TransferProgress | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isWindowDragging, setIsWindowDragging] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -385,8 +379,8 @@ export const SenderView: React.FC<SenderViewProps> = ({
     fileInputRef.current?.click();
   };
 
-  const handleCreateRoom = useCallback(async (isTextOnly = false) => {
-    if (!isTextOnly && files.length === 0) return;
+  const handleCreateRoom = useCallback(async () => {
+    if (files.length === 0) return;
 
     if (typeof window !== 'undefined' && window.scrollY > 80) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -399,7 +393,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
       const aesKey = await generateAesKey();
       const rawBase64Key = await exportAesKey(aesKey);
 
-      let passwordMeta: any = undefined;
+      let passwordMeta: PasswordProtectionMeta | undefined = undefined;
       if (enablePassword && customPassword.trim()) {
         passwordMeta = await encryptTextWithPassword(customPassword.trim(), rawBase64Key);
       }
@@ -418,7 +412,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
         showToast('Signaling network connection failed', 'error');
       });
 
-      const filesToSend = isTextOnly ? [] : files;
+      const filesToSend = files;
       const filesMeta: FileMetadata[] = filesToSend.map((f, idx) => ({
         id: `${idx}-${f.name}`,
         name: f.name,
@@ -453,9 +447,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
         },
         onProgress: (p) => {
           setProgress(p);
-        },
-        onChatMessage: (msg) => {
-          setMessages((prev) => [...prev, msg]);
         },
         onError: (err) => {
           setErrorMessage(err);
@@ -518,14 +509,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
           if (!data.hasKeyFromHash && !(enablePassword && customPassword.trim()) && data.receiverPublicKey) {
             await engine.handlePeerPublicKey(data.receiverPublicKey);
           }
-          if (isTextOnly && textNoteInput.trim()) {
-            setTimeout(async () => {
-              try {
-                const sent = await engine.sendChatMessage(textNoteInput.trim());
-                setMessages((prev) => [...prev, sent]);
-              } catch {}
-            }, 600);
-          }
         });
 
         socket.on('peer-disconnected', () => {
@@ -567,7 +550,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
     otpRef.current = '';
     setQrUrl('');
     setProgress(null);
-    setMessages([]);
     setErrorMessage('');
     setIsSelfDestructed(false);
   };
@@ -594,17 +576,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
           url: qrUrl,
         });
       } catch {}
-    }
-  };
-
-  const handleSendMessage = async (text: string): Promise<void> => {
-    if (engineRef.current) {
-      try {
-        const sentMsg = await engineRef.current.sendChatMessage(text);
-        setMessages((prev) => [...prev, sentMsg]);
-      } catch (err) {
-        console.error('Failed to send text:', err);
-      }
     }
   };
 
@@ -656,69 +627,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
         {/* Stage 1: Upload & Staging Area */}
         {status === 'idle' && (
           <div className="space-y-4">
-            {/* Visible Sub-Tabs: Send Files vs Beam Text */}
-            <div className="flex items-center justify-center p-1 bg-surface-raised rounded-lg border border-border-subtle max-w-[280px] mx-auto text-xs">
-              <button
-                type="button"
-                onClick={() => setSendTab('files')}
-                className={`flex-1 py-1.5 px-3 rounded-md font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  sendTab === 'files'
-                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-elevation-sm'
-                    : 'text-text-3 hover:text-text-1'
-                }`}
-              >
-                <UploadCloud className="w-3.5 h-3.5" />
-                <span>Send Files</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSendTab('text')}
-                className={`flex-1 py-1.5 px-3 rounded-md font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  sendTab === 'text'
-                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-elevation-sm'
-                    : 'text-text-3 hover:text-text-1'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>Beam Text</span>
-              </button>
-            </div>
-
-            {sendTab === 'text' ? (
-              /* Dedicated Visible Beam Text Composer */
-              <div className="space-y-4 animate-enter">
-                <div className="p-4 rounded-xl bg-surface-raised/70 border border-border-strong space-y-3">
-                  <div className="flex items-center justify-between text-xs text-text-3">
-                    <span className="font-semibold text-text-1">Encrypted Text / Clipboard Note</span>
-                    <span className="font-mono">{textNoteInput.length} chars</span>
-                  </div>
-                  <textarea
-                    rows={6}
-                    placeholder="Type or paste confidential notes, access keys, code snippets, secrets, or links to beam..."
-                    value={textNoteInput}
-                    onChange={(e) => setTextNoteInput(e.target.value)}
-                    className="w-full p-3 rounded-lg bg-bg-1 border border-border-strong focus:border-emerald-500 text-xs sm:text-sm text-text-1 placeholder-text-muted outline-none font-mono resize-none transition-all"
-                  />
-                  <p className="text-[11px] text-text-3">
-                    Streams live over end-to-end encrypted WebRTC channel. Never written to server disk.
-                  </p>
-                </div>
-
-                <Button
-                  variant="primary"
-                  size="lg"
-                  className="w-full"
-                  disabled={!textNoteInput.trim()}
-                  onClick={() => handleCreateRoom(true)}
-                >
-                  <Lock className="w-4 h-4 mr-1.5" />
-                  <span>Create Encrypted Text Beam</span>
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
-                </Button>
-              </div>
-            ) : (
-              /* Files Mode: Interactive Dropzone */
-              <>
                 {/* Hidden File and Directory Inputs rendered outside the clickable dropzone container */}
                 <input
                   ref={fileInputRef}
@@ -968,7 +876,7 @@ export const SenderView: React.FC<SenderViewProps> = ({
                   variant="primary"
                   size="lg"
                   className="w-full"
-                  onClick={() => handleCreateRoom(false)}
+                  onClick={() => handleCreateRoom()}
                 >
                   <Lock className="w-4 h-4 mr-1.5" />
                   <span>Beam {files.length} {files.length === 1 ? 'File' : 'Files'} ({formatBytes(totalSize)})</span>
@@ -976,10 +884,8 @@ export const SenderView: React.FC<SenderViewProps> = ({
                 </Button>
               </div>
             ) : null}
-          </>
+          </div>
         )}
-      </div>
-    )}
 
         {/* Stage 3: Active Ephemeral Transfer Room */}
         {status !== 'idle' && (
@@ -1226,16 +1132,6 @@ export const SenderView: React.FC<SenderViewProps> = ({
           </div>
         )}
       </Card>
-
-      {/* Ephemeral Text & Notes Chat Accordion */}
-      {status !== 'idle' && (
-        <ChatPanel
-          messages={messages}
-          currentRole="sender"
-          onSendMessage={handleSendMessage}
-          disabled={status !== 'transferring' && status !== 'connected' && status !== 'waiting'}
-        />
-      )}
 
       {/* Image to PDF Conversion Studio Modal */}
       <ImageToPdfModal

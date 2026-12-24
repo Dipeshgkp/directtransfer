@@ -88,7 +88,6 @@ export class RoomManager {
       expiresAt: now + RoomManager.TTL_MS,
       status: 'waiting',
       transportMode: 'unknown',
-      chatMessages: [],
       isPasswordProtected: options?.isPasswordProtected,
       passwordMeta: options?.passwordMeta,
       selfDestruct: options?.selfDestruct,
@@ -169,15 +168,6 @@ export class RoomManager {
     if (room) {
       room.transportMode = mode;
       room.status = 'transferring';
-    }
-  }
-
-  public addChatMessage(roomId: string, message: unknown): void {
-    const room = this.roomsById.get(roomId);
-    if (room) {
-      if (!room.chatMessages) room.chatMessages = [];
-      room.chatMessages.push(message);
-      if (room.chatMessages.length > 100) room.chatMessages.shift();
     }
   }
 
@@ -333,7 +323,7 @@ export class RoomManager {
     if (!roomId) return;
     const room = this.roomsById.get(roomId);
     if (room && room.status === 'completed') {
-      // Completed transfers remain accessible for ongoing chat/notes until TTL expires
+      this.destroyRoom(roomId, 'completed');
       return;
     }
     this.destroyRoom(roomId, 'disconnected');

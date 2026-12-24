@@ -8,25 +8,7 @@
     <meta name="keywords" content="file transfer, send large files, 10gb file transfer, zero login file sharing, encrypted file sharing, p2p file transfer, webrtc file transfer, directtransfer, offline pdf tools" />
     <meta name="theme-color" content="#f8fafc" id="theme-color-meta" />
     <meta name="referrer" content="no-referrer" />
-    <script>
-      (function() {
-        try {
-          var saved = localStorage.getItem('directtransfer-theme');
-          var theme = saved === 'dark' ? 'dark' : 'light';
-          var doc = document.documentElement;
-          var meta = document.getElementById('theme-color-meta');
-          if (theme === 'light') {
-            doc.setAttribute('data-theme', 'light');
-            doc.classList.remove('dark');
-            if (meta) meta.setAttribute('content', '#f8fafc');
-          } else {
-            doc.removeAttribute('data-theme');
-            doc.classList.add('dark');
-            if (meta) meta.setAttribute('content', '#05080f');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="canonical" href="https://directtransfer.in" />
 
     <!-- Favicon & PWA Icons -->

@@ -19,7 +19,6 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge.js';
-import { ChatPanel } from './ChatPanel.js';
 import { QrScannerModal } from './QrScannerModal.js';
 import { FilePreviewModal } from './FilePreviewModal.js';
 import { TransferEngine } from '../lib/transferEngine.js';
@@ -43,7 +42,7 @@ import {
   ReceivedFile,
   TransferProgress,
   TransportMode,
-  ChatMessage,
+  PasswordProtectionMeta,
 } from '../types.js';
 import { Card } from './ui/Card.js';
 import { Button } from './ui/Button.js';
@@ -71,7 +70,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
   const [filesMeta, setFilesMeta] = useState<FileMetadata[]>([]);
   const [receivedFiles, setReceivedFiles] = useState<ReceivedFile[]>([]);
   const [progress, setProgress] = useState<TransferProgress | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Default autoDownload to true (automatically download received files upon completion)
   const [autoDownload, setAutoDownload] = useState<boolean>(true);
   const [isTransferApproved, setIsTransferApproved] = useState<boolean>(false);
@@ -81,7 +79,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
 
   // Password Unlock Gate State
   const [requiresPassword, setRequiresPassword] = useState<boolean>(false);
-  const [passwordMeta, setPasswordMeta] = useState<any>(null);
+  const [passwordMeta, setPasswordMeta] = useState<PasswordProtectionMeta | null>(null);
   const [unlockPassword, setUnlockPassword] = useState<string>('');
   const [passwordError, setPasswordError] = useState<string>('');
   const [isUnlocking, setIsUnlocking] = useState<boolean>(false);
@@ -217,9 +215,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
             if (autoDownloadRef.current) {
               triggerFileDownload(file.blob, file.name);
             }
-          },
-          onChatMessage: (msg) => {
-            setMessages((prev) => [...prev, msg]);
           },
           onStorageMode: (mode) => {
             setStorageMode(mode);
@@ -399,16 +394,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     }
   };
 
-  const handleSendMessage = async (text: string) => {
-    if (!engineRef.current) return;
-    try {
-      const sentMsg = await engineRef.current.sendChatMessage(text);
-      setMessages((prev) => [...prev, sentMsg]);
-    } catch (err) {
-      console.error('Failed to send text message:', err);
-    }
-  };
-
   const handleQrScanSuccess = (scannedUrl: string) => {
     try {
       const url = new URL(scannedUrl);
@@ -444,7 +429,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     setFilesMeta([]);
     setReceivedFiles([]);
     setProgress(null);
-    setMessages([]);
     setErrorMessage('');
     setRequiresPassword(false);
     setPasswordMeta(null);
@@ -858,16 +842,6 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
           </div>
         )}
       </Card>
-
-      {/* Ephemeral Text / Chat Panel */}
-      {status !== 'idle' && !requiresPassword && (
-        <ChatPanel
-          messages={messages}
-          currentRole="receiver"
-          onSendMessage={handleSendMessage}
-          disabled={status === 'error' || status === 'expired'}
-        />
-      )}
 
       {/* QR Camera Scanner Modal */}
       <QrScannerModal
